@@ -289,14 +289,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "audience": NonNullable<Json>,"body": string,"channel": Database["public"]['Enums']["message_channel"],"created_at": string,"created_by": string | null,"id": string,"scheduled_at": string | null,"school_id": string,"sent_at": string | null,"status": Database["public"]['Enums']["message_status"],"subject": string | null,"template_id": string | null,"updated_at": string
+                    "audience": NonNullable<Json>,"body": string,"channel": Database["public"]['Enums']["message_channel"],"created_at": string,"created_by": string | null,"direction": Database["public"]['Enums']["message_direction"],"id": string,"replied_at": string | null,"scheduled_at": string | null,"school_id": string,"sender_parent_id": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["message_status"],"student_id": string | null,"subject": string | null,"template_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: NonNullable<Json>,"body": string,"channel"?: Database["public"]['Enums']["message_channel"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"school_id": string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"template_id"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body": string,"channel"?: Database["public"]['Enums']["message_channel"],"created_at"?: string,"created_by"?: string | null,"direction"?: Database["public"]['Enums']["message_direction"],"id"?: string,"replied_at"?: string | null,"scheduled_at"?: string | null,"school_id": string,"sender_parent_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"student_id"?: string | null,"subject"?: string | null,"template_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"school_id"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"template_id"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"created_at"?: string,"created_by"?: string | null,"direction"?: Database["public"]['Enums']["message_direction"],"id"?: string,"replied_at"?: string | null,"scheduled_at"?: string | null,"school_id"?: string,"sender_parent_id"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"student_id"?: string | null,"subject"?: string | null,"template_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -316,6 +316,18 @@ isOneToOne: false
       columns: ["school_id","template_id"]
 isOneToOne: false
       referencedRelation: "message_templates"
+      referencedColumns: ["school_id","id"]
+    },{
+      foreignKeyName: "messages_sender_parent_fk"
+      columns: ["school_id","sender_parent_id"]
+isOneToOne: false
+      referencedRelation: "parents"
+      referencedColumns: ["school_id","id"]
+    },{
+      foreignKeyName: "messages_student_fk"
+      columns: ["school_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
       referencedColumns: ["school_id","id"]
     }
                   ]
@@ -569,6 +581,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"student_import_errors": {
+                  Row: {
+                    "code": string,"created_at": string,"field": string | null,"id": string,"import_id": string,"message": string,"raw": NonNullable<Json>,"row_number": number,"school_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"field"?: string | null,"id"?: string,"import_id": string,"message": string,"raw"?: NonNullable<Json>,"row_number": number,"school_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"field"?: string | null,"id"?: string,"import_id"?: string,"message"?: string,"raw"?: NonNullable<Json>,"row_number"?: number,"school_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_import_errors_school_id_fkey"
+      columns: ["school_id"]
+isOneToOne: false
+      referencedRelation: "schools"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_import_errors_school_id_import_id_fkey"
+      columns: ["school_id","import_id"]
+isOneToOne: false
+      referencedRelation: "student_imports"
+      referencedColumns: ["school_id","id"]
+    }
+                  ]
+                },"student_imports": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"error_count": number,"file_name": string,"file_type": string,"id": string,"imported_count": number,"school_id": string,"skipped_count": number,"status": string,"summary": NonNullable<Json>,"total_rows": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"error_count"?: number,"file_name": string,"file_type": string,"id"?: string,"imported_count"?: number,"school_id": string,"skipped_count"?: number,"status"?: string,"summary"?: NonNullable<Json>,"total_rows"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"error_count"?: number,"file_name"?: string,"file_type"?: string,"id"?: string,"imported_count"?: number,"school_id"?: string,"skipped_count"?: number,"status"?: string,"summary"?: NonNullable<Json>,"total_rows"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_imports_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_imports_school_id_fkey"
+      columns: ["school_id"]
+isOneToOne: false
+      referencedRelation: "schools"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"student_parents": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"is_primary": boolean,"parent_id": string,"relation": Database["public"]['Enums']["guardian_relation"],"school_id": string,"student_id": string,"updated_at": string
@@ -691,10 +755,35 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "dashboard_summary":
+{ Args: { "p_date": string,"p_low_rate": number,"p_streak_threshold": number }; Returns: Json
+                           },
+"global_search":
+{ Args: { "p_limit"?: number,"p_q": string }; Returns: {
+              "id": string,"kind": string,"rank": number,"subtitle": string,"title": string
+            }[]
+                           },
+"import_students":
+{ Args: { "p_errors": Json,"p_file_name": string,"p_file_type": string,"p_rows": Json,"p_total_rows": number }; Returns: Json
+                           },
+"section_overview":
+{ Args: { "p_date": string }; Returns: {
+              "absent": number,"attendance_rate": number,"class_id": string,"class_name": string,"class_order": number,"class_teacher_id": string,"class_teacher_name": string,"grade_level": number,"late": number,"marked": number,"on_leave": number,"present": number,"room": string,"section_id": string,"section_name": string,"student_count": number,"submitted": boolean
+            }[]
+                           },
+"student_directory":
+{ Args: { "p_today": string }; Returns: {
+              "absence_streak": number,"absent_days": number,"admission_no": string,"attendance_rate": number,"class_id": string,"class_name": string,"class_order": number,"docs_missing": number,"first_name": string,"full_name": string,"gender": Database["public"]['Enums']["gender"],"grade_level": number,"id": string,"last_name": string,"marked_days": number,"parent_name": string,"parent_phone": string,"photo_path": string,"profile_missing_count": number,"roll_no": number,"search_text": string,"section_id": string,"section_name": string,"status": Database["public"]['Enums']["student_status"],"today_status": Database["public"]['Enums']["attendance_status"]
+            }[]
+                           },
+"student_metrics":
+{ Args: { "p_days"?: number,"p_today": string }; Returns: {
+              "absence_streak": number,"absent_days": number,"attendance_rate": number,"docs_missing": number,"docs_pending": number,"has_address": boolean,"has_blood_group": boolean,"has_dob": boolean,"has_emergency_contact": boolean,"has_gender": boolean,"has_parent": boolean,"has_parent_email": boolean,"has_parent_phone": boolean,"has_photo": boolean,"late_days": number,"leave_days": number,"marked_days": number,"present_days": number,"profile_missing_count": number,"student_id": string,"today_status": Database["public"]['Enums']["attendance_status"]
+            }[]
+                           }
           }
           Enums: {
-            "app_role": "principal"|"admin"|"teacher"|"parent","attendance_status": "present"|"absent"|"late"|"leave","delivery_status": "pending"|"sent"|"delivered"|"read"|"failed","document_status": "missing"|"submitted"|"verified"|"rejected","document_type": "birth_certificate"|"aadhaar_card"|"transfer_certificate"|"report_card"|"address_proof"|"medical_certificate"|"passport_photo","employment_status": "active"|"on_leave"|"exited","gender": "male"|"female"|"other","guardian_relation": "father"|"mother"|"guardian"|"other","membership_status": "active"|"invited"|"suspended","message_channel": "in_app"|"sms"|"whatsapp"|"email","message_status": "draft"|"scheduled"|"sending"|"sent"|"failed","register_status": "draft"|"submitted","staff_type": "teaching"|"non_teaching"|"administrative","student_status": "active"|"inactive"|"transferred"|"alumni","task_priority": "low"|"medium"|"high"|"urgent","task_status": "todo"|"in_progress"|"done"|"cancelled"
+            "app_role": "principal"|"admin"|"teacher"|"parent","attendance_status": "present"|"absent"|"late"|"leave","delivery_status": "pending"|"sent"|"delivered"|"read"|"failed","document_status": "missing"|"submitted"|"verified"|"rejected","document_type": "birth_certificate"|"aadhaar_card"|"transfer_certificate"|"report_card"|"address_proof"|"medical_certificate"|"passport_photo","employment_status": "active"|"on_leave"|"exited","gender": "male"|"female"|"other","guardian_relation": "father"|"mother"|"guardian"|"other","membership_status": "active"|"invited"|"suspended","message_channel": "in_app"|"sms"|"whatsapp"|"email","message_direction": "outbound"|"inbound","message_status": "draft"|"scheduled"|"sending"|"sent"|"failed","register_status": "draft"|"submitted","staff_type": "teaching"|"non_teaching"|"administrative","student_status": "active"|"inactive"|"transferred"|"alumni","task_priority": "low"|"medium"|"high"|"urgent","task_status": "todo"|"in_progress"|"done"|"cancelled"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -810,7 +899,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "app_role": ["principal", "admin", "teacher", "parent"],"attendance_status": ["present", "absent", "late", "leave"],"delivery_status": ["pending", "sent", "delivered", "read", "failed"],"document_status": ["missing", "submitted", "verified", "rejected"],"document_type": ["birth_certificate", "aadhaar_card", "transfer_certificate", "report_card", "address_proof", "medical_certificate", "passport_photo"],"employment_status": ["active", "on_leave", "exited"],"gender": ["male", "female", "other"],"guardian_relation": ["father", "mother", "guardian", "other"],"membership_status": ["active", "invited", "suspended"],"message_channel": ["in_app", "sms", "whatsapp", "email"],"message_status": ["draft", "scheduled", "sending", "sent", "failed"],"register_status": ["draft", "submitted"],"staff_type": ["teaching", "non_teaching", "administrative"],"student_status": ["active", "inactive", "transferred", "alumni"],"task_priority": ["low", "medium", "high", "urgent"],"task_status": ["todo", "in_progress", "done", "cancelled"]
+            "app_role": ["principal", "admin", "teacher", "parent"],"attendance_status": ["present", "absent", "late", "leave"],"delivery_status": ["pending", "sent", "delivered", "read", "failed"],"document_status": ["missing", "submitted", "verified", "rejected"],"document_type": ["birth_certificate", "aadhaar_card", "transfer_certificate", "report_card", "address_proof", "medical_certificate", "passport_photo"],"employment_status": ["active", "on_leave", "exited"],"gender": ["male", "female", "other"],"guardian_relation": ["father", "mother", "guardian", "other"],"membership_status": ["active", "invited", "suspended"],"message_channel": ["in_app", "sms", "whatsapp", "email"],"message_direction": ["outbound", "inbound"],"message_status": ["draft", "scheduled", "sending", "sent", "failed"],"register_status": ["draft", "submitted"],"staff_type": ["teaching", "non_teaching", "administrative"],"student_status": ["active", "inactive", "transferred", "alumni"],"task_priority": ["low", "medium", "high", "urgent"],"task_status": ["todo", "in_progress", "done", "cancelled"]
           }
         }
 } as const

@@ -10,6 +10,8 @@
  */
 import { fakerEN_IN as faker } from "@faker-js/faker";
 import { createClient } from "@supabase/supabase-js";
+import { crc32, deflateSync } from "node:zlib";
+
 import { config } from "dotenv";
 
 import { DEMO_ACCOUNTS } from "../../src/features/auth/demo-accounts";
@@ -63,7 +65,7 @@ const isSunday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() ===
 // ---------------------------------------------------------------------------
 async function insert<T extends keyof Tables>(table: T, rows: Insert<T>[]) {
   for (let i = 0; i < rows.length; i += BATCH) {
-    const { error } = await db.from(table).insert(rows.slice(i, i + BATCH) as never);
+    const { error } = await db.from(table).insert(rows.slice(i, i + BATCH) as never, { defaultToNull: false });
     if (error) throw new Error(`insert ${String(table)}: ${error.message}`);
   }
 }
@@ -83,9 +85,84 @@ async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>)
 }
 
 // ---------------------------------------------------------------------------
-// 1. Reset: remove the demo school and demo auth users only
+// Storage helpers (bucket "student-files", paths start with the school id)
+// ---------------------------------------------------------------------------
+const BUCKET = "student-files";
+
+async function listFilesRecursive(prefix: string): Promise<string[]> {
+  const out: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db.storage.from(BUCKET).list(prefix, { limit: 1000, offset });
+    if (error) throw new Error(`list ${prefix}: ${error.message}`);
+    for (const item of data) {
+      const path = `${prefix}/${item.name}`;
+      if (item.id === null) out.push(...(await listFilesRecursive(path))); // folder
+      else out.push(path);
+    }
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+/** Minimal solid-colour PNG (no image library needed). */
+function solidPng(size: number, [r, g, b]: [number, number, number]): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body) >>> 0);
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, Buffer.from([r, g, b]))]);
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const SAMPLE_PDF = Buffer.from(
+  "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
+    "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 120]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n" +
+    "4 0 obj<</Length 58>>stream\nBT /F1 14 Tf 20 60 Td (Sample document - demo data) Tj ET\nendstream endobj\n" +
+    "5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n",
+);
+
+const AVATAR_COLOURS: [number, number, number][] = [
+  [199, 210, 254], [187, 247, 208], [254, 215, 170], [251, 207, 232],
+  [186, 230, 253], [221, 214, 254], [254, 240, 138], [204, 251, 241],
+];
+const avatarPath = (i: number) => `${DEMO_SCHOOL_ID}/demo/avatar-${i}.png`;
+const SAMPLE_DOC_PATH = `${DEMO_SCHOOL_ID}/demo/sample-document.pdf`;
+
+async function uploadDemoFiles() {
+  await pool([...AVATAR_COLOURS.keys()], 4, async (i) => {
+    const { error } = await db.storage
+      .from(BUCKET)
+      .upload(avatarPath(i), solidPng(96, AVATAR_COLOURS[i]!), { contentType: "image/png", upsert: true });
+    if (error) throw new Error(`upload avatar: ${error.message}`);
+  });
+  const { error } = await db.storage.from(BUCKET).upload(SAMPLE_DOC_PATH, SAMPLE_PDF, { contentType: "application/pdf", upsert: true });
+  if (error) throw new Error(`upload sample pdf: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
+// 1. Reset: remove the demo school, its files and demo auth users only
 // ---------------------------------------------------------------------------
 async function reset() {
+  const files = await listFilesRecursive(DEMO_SCHOOL_ID);
+  for (let i = 0; i < files.length; i += 500) {
+    const { error: rmError } = await db.storage.from(BUCKET).remove(files.slice(i, i + 500));
+    if (rmError) throw new Error(`remove files: ${rmError.message}`);
+  }
+
   const { error } = await db.from("schools").delete().eq("id", DEMO_SCHOOL_ID);
   if (error) throw new Error(`delete school: ${error.message}`);
 
@@ -309,7 +386,7 @@ async function main() {
       user_id: opts.fatherUserId ?? null,
       full_name: opts.fatherName ?? `${fatherFirst} ${lastName}`,
       phone: phone(),
-      email: opts.noEmail || chance(0.15) ? null : `${fatherFirst.toLowerCase()}.${lastName.toLowerCase()}${faker.number.int(99)}@example.com`,
+      email: opts.noEmail || chance(0.06) ? null : `${fatherFirst.toLowerCase()}.${lastName.toLowerCase()}${faker.number.int(99)}@example.com`,
       occupation: faker.helpers.arrayElement(["Business", "Engineer", "Doctor", "Teacher", "Shopkeeper", "Govt. service", "Farmer", "Accountant"]),
     };
     const fam: FamilyMember[] = [{ parent: father, relation: "father" }];
@@ -350,8 +427,8 @@ async function main() {
       section_id: section.id,
       status: "active",
       admission_date: `${sessionYear - faker.number.int({ min: 0, max: Math.max(0, section.grade + 2) })}-04-0${faker.number.int({ min: 1, max: 9 })}`,
-      photo_path: chance(0.1) ? null : `demo/students/placeholder.jpg`,
-      blood_group: faker.helpers.arrayElement(["A+", "B+", "O+", "AB+", "A-", "O-", null]),
+      photo_path: chance(0.06) ? null : avatarPath(faker.number.int({ min: 0, max: AVATAR_COLOURS.length - 1 })),
+      blood_group: chance(0.05) ? null : faker.helpers.arrayElement(["A+", "B+", "O+", "AB+", "A-", "O-"]),
       address: faker.location.streetAddress(),
       city: "Pune",
       emergency_contact_name: chance(0.07) ? null : primary.full_name,
@@ -451,7 +528,7 @@ async function main() {
     const types: Insert<"student_documents">["document_type"][] = ["birth_certificate", "aadhaar_card", "address_proof", "passport_photo"];
     if (grade >= 2) types.push("transfer_certificate");
     for (const type of types) {
-      let status: Insert<"student_documents">["status"] = chance(0.08) ? "missing" : chance(0.1) ? "submitted" : "verified";
+      let status: Insert<"student_documents">["status"] = chance(0.025) ? "missing" : chance(0.08) ? "submitted" : "verified";
       if (s.id === rahul.id) {
         status = type === "aadhaar_card" || type === "transfer_certificate" ? "missing" : type === "address_proof" ? "submitted" : "verified";
       }
@@ -460,7 +537,7 @@ async function main() {
         student_id: s.id,
         document_type: type,
         status,
-        file_path: status === "missing" ? null : `demo/documents/${type}.pdf`,
+        file_path: status === "missing" ? null : SAMPLE_DOC_PATH,
         verified_by: status === "verified" ? principalUserId : null,
         verified_at: status === "verified" ? `${sessionYear}-04-15T10:00:00+05:30` : null,
       });
@@ -547,7 +624,136 @@ async function main() {
     { school_id: DEMO_SCHOOL_ID, name: "PTM reminder", category: "event", channel: "whatsapp", body: "Parent-teacher meeting for {class_name} on {date} at {time}. We look forward to seeing you.", variables: ["class_name", "date", "time"], created_by: principalUserId },
   ]);
 
+  await seedCommunicationAndTasks({
+    today,
+    principalUserId,
+    adminUserId: userOf.get(demo.admin!.email)!,
+    teacherUserId: userOf.get(demo.teacher!.email)!,
+    students,
+    links,
+    parents,
+    rahulId: rahul.id,
+    followUp: [...streaks.keys()],
+  });
+  await uploadDemoFiles();
+  console.log(`  files: ${AVATAR_COLOURS.length} demo avatars and a sample document in storage`);
+
   console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)}s. Demo password: ${password}`);
+}
+
+// ---------------------------------------------------------------------------
+// Messages (outbound + inbound parent queries) and tasks, all read-only in Phase 2
+// ---------------------------------------------------------------------------
+async function seedCommunicationAndTasks(ctx: {
+  today: string;
+  principalUserId: string;
+  adminUserId: string;
+  teacherUserId: string;
+  students: (Insert<"students"> & { id: string })[];
+  links: Insert<"student_parents">[];
+  parents: Insert<"parents">[];
+  rahulId: string;
+  followUp: string[];
+}) {
+  const at = (daysAgo: number, hour = 10) => `${addDays(ctx.today, -daysAgo)}T${String(hour).padStart(2, "0")}:15:00+05:30`;
+  const primaryParent = new Map<string, string>();
+  for (const l of ctx.links) if (l.is_primary) primaryParent.set(l.student_id, l.parent_id);
+  const parentById = new Map(ctx.parents.map((p) => [p.id!, p]));
+  const messages: Insert<"messages">[] = [];
+  const recipients: Insert<"message_recipients">[] = [];
+  const deliveryStatus = (): Insert<"message_recipients">["status"] => {
+    const r = faker.number.float({ min: 0, max: 1 });
+    return r < 0.04 ? "failed" : r < 0.55 ? "read" : "delivered";
+  };
+
+  // School-wide announcements to every primary parent.
+  const announcements = [
+    { daysAgo: 12, channel: "whatsapp" as const, subject: "Diwali holidays", body: "School will remain closed from 30 Oct to 4 Nov for Diwali. Classes resume on 5 Nov." },
+    { daysAgo: 6, channel: "in_app" as const, subject: "Parent-teacher meeting", body: "PTM for all classes on Saturday at 9:30 am. Please meet your child's class teacher." },
+    { daysAgo: 2, channel: "sms" as const, subject: "Winter uniform", body: "Winter uniform is compulsory from Monday. Please ensure your child wears the school sweater." },
+  ];
+  for (const a of announcements) {
+    const id = uuid();
+    messages.push({ id, school_id: DEMO_SCHOOL_ID, channel: a.channel, subject: a.subject, body: a.body, audience: { type: "school" }, status: "sent", sent_at: at(a.daysAgo), created_by: ctx.principalUserId });
+    for (const s of ctx.students) {
+      const parentId = primaryParent.get(s.id);
+      if (!parentId) continue;
+      const status = deliveryStatus();
+      recipients.push({
+        school_id: DEMO_SCHOOL_ID,
+        message_id: id,
+        parent_id: parentId,
+        student_id: s.id,
+        destination: parentById.get(parentId)?.phone ?? null,
+        status,
+        delivered_at: status === "failed" ? null : at(a.daysAgo, 11),
+        read_at: status === "read" ? at(a.daysAgo, 14) : null,
+        error: status === "failed" ? "Number not reachable" : null,
+      });
+    }
+  }
+
+  // Absence alerts for students on a streak (Rahul gets two).
+  const alertFor = (studentId: string, daysAgo: number, body: string) => {
+    const parentId = primaryParent.get(studentId);
+    if (!parentId) return;
+    const id = uuid();
+    messages.push({ id, school_id: DEMO_SCHOOL_ID, channel: "whatsapp", subject: "Absence alert", body, audience: { type: "students", ids: [studentId] }, status: "sent", sent_at: at(daysAgo, 11), student_id: studentId, created_by: ctx.teacherUserId });
+    recipients.push({ school_id: DEMO_SCHOOL_ID, message_id: id, parent_id: parentId, student_id: studentId, destination: parentById.get(parentId)?.phone ?? null, status: "delivered", delivered_at: at(daysAgo, 11) });
+  };
+  const nameOf = (id: string) => ctx.students.find((s) => s.id === id)?.first_name.trim() ?? "your child";
+  alertFor(ctx.rahulId, 8, "Dear parent, Rahul was absent today. Please inform the class teacher if he is unwell.");
+  for (const id of ctx.followUp) alertFor(id, 1, `Dear parent, ${nameOf(id)} has been absent for 3 days in a row. Please call the class teacher.`);
+
+  // Inbound parent queries: 5 unanswered, 3 replied.
+  const queries = [
+    { studentId: ctx.rahulId, daysAgo: 1, body: "Rahul has fever since Monday and will be absent this week. Will share the medical certificate.", replied: false },
+    ...faker.helpers.arrayElements(ctx.students.filter((s) => s.id !== ctx.rahulId), 7).map((s, i) => ({
+      studentId: s.id,
+      daysAgo: i + 1,
+      body: faker.helpers.arrayElement([
+        "Can I get the fee receipt for the second term?",
+        "Is the school bus running on the new route from Monday?",
+        "My child lost her ID card. How do we get a new one?",
+        "Please share the syllabus for the half-yearly exams.",
+        "We will be travelling next week. How do I apply for leave?",
+      ]),
+      replied: i >= 4,
+    })),
+  ];
+  for (const q of queries) {
+    const parentId = primaryParent.get(q.studentId);
+    if (!parentId) continue;
+    messages.push({
+      school_id: DEMO_SCHOOL_ID,
+      direction: "inbound",
+      channel: "whatsapp",
+      subject: null,
+      body: q.body,
+      sender_parent_id: parentId,
+      student_id: q.studentId,
+      status: "sent",
+      sent_at: at(q.daysAgo, 8),
+      replied_at: q.replied ? at(q.daysAgo, 12) : null,
+    });
+  }
+
+  await insert("messages", messages);
+  await insert("message_recipients", recipients);
+
+  const rahul = ctx.students.find((s) => s.id === ctx.rahulId)!;
+  const tasks: Insert<"tasks">[] = [
+    { school_id: DEMO_SCHOOL_ID, title: `Collect Aadhaar card copy for ${rahul.first_name} ${rahul.last_name}`, priority: "high", due_on: addDays(ctx.today, -3), assignee_id: ctx.adminUserId, related_entity_type: "student", related_entity_id: rahul.id, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: `Call parents about ${rahul.first_name}'s absences`, priority: "urgent", status: "in_progress", due_on: addDays(ctx.today, -1), assignee_id: ctx.teacherUserId, related_entity_type: "student", related_entity_id: rahul.id, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Update transport route list for Sector 9", priority: "medium", due_on: addDays(ctx.today, -5), assignee_id: ctx.adminUserId, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Verify pending transfer certificates", priority: "medium", due_on: addDays(ctx.today, 4), assignee_id: ctx.adminUserId, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Prepare half-yearly exam timetable", priority: "high", due_on: addDays(ctx.today, 7), assignee_id: ctx.principalUserId, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Order winter sweaters for staff", priority: "low", due_on: addDays(ctx.today, 10), assignee_id: ctx.adminUserId, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Send PTM feedback summary", priority: "medium", status: "done", due_on: addDays(ctx.today, -2), completed_at: at(2, 16), assignee_id: ctx.teacherUserId, created_by: ctx.principalUserId },
+    { school_id: DEMO_SCHOOL_ID, title: "Renew fire safety certificate", priority: "high", status: "done", due_on: addDays(ctx.today, -9), completed_at: at(9, 15), assignee_id: ctx.adminUserId, created_by: ctx.principalUserId },
+  ];
+  await insert("tasks", tasks);
+  console.log(`  communication: ${messages.length} messages, ${recipients.length} deliveries; ${tasks.length} tasks`);
 }
 
 main().catch((error) => {
