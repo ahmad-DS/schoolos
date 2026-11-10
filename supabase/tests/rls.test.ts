@@ -141,6 +141,44 @@ async function crossTenant() {
       assert.ok(error, "insert unexpectedly succeeded");
     });
 
+    // Phase 2: read functions are SECURITY INVOKER, so RLS applies inside them.
+    await check("A's student_directory() returns only A's students", async () => {
+      const { data, error } = await asA.rpc("student_directory", { p_today: "2026-11-02" });
+      assert.equal(error, null, error?.message);
+      assert.deepEqual(data?.map((r) => r.id), [a.studentId]);
+    });
+    await check("A's dashboard_summary() counts only A", async () => {
+      const { data } = await asA.rpc("dashboard_summary", { p_date: "2026-11-02", p_streak_threshold: 3, p_low_rate: 80 });
+      assert.equal((data as { students_total: number }).students_total, 1);
+    });
+    await check("A's global_search() can't find B's student", async () => {
+      const { data } = await asA.rpc("global_search", { p_q: "student b", p_limit: 5 });
+      assert.equal(data?.filter((r) => r.kind === "student").length ?? 0, 0);
+    });
+    await check("A cannot read B's import runs", async () => {
+      const { data } = await asA.from("student_imports").select("id").eq("school_id", b.schoolId);
+      assert.equal(data?.length ?? 0, 0);
+    });
+    await check("A cannot open B's student files", async () => {
+      const path = `${b.schoolId}/students/${b.studentId}/documents/rls-${run}.pdf`;
+      const up = await admin.storage.from("student-files").upload(path, new TextEncoder().encode("%PDF-1.4 rls"), { contentType: "application/pdf" });
+      assert.equal(up.error, null, up.error?.message);
+      try {
+        const signed = await asA.storage.from("student-files").createSignedUrl(path, 60);
+        assert.ok(signed.error || !signed.data?.signedUrl, "A obtained a signed URL for B's file");
+        const listed = await asA.storage.from("student-files").list(`${b.schoolId}/students/${b.studentId}/documents`);
+        assert.equal(listed.data?.length ?? 0, 0);
+      } finally {
+        await admin.storage.from("student-files").remove([path]);
+      }
+    });
+    await check("A cannot upload into B's folder", async () => {
+      const { error } = await asA.storage
+        .from("student-files")
+        .upload(`${b.schoolId}/students/${b.studentId}/photo/x-${run}.png`, new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { contentType: "image/png" });
+      assert.ok(error, "upload unexpectedly succeeded");
+    });
+
     await check("Anonymous client reads nothing", async () => {
       const anon = createClient<Database>(url, anonKey, { auth: { persistSession: false } });
       const { data } = await anon.from("students").select("id").limit(1);
@@ -204,6 +242,23 @@ async function roleScope() {
     assert.equal(data?.length ?? 0, 0);
   });
 
+  await check("Teacher's student_directory() matches their sections", async () => {
+    const { data } = await teacher.rpc("student_directory", { p_today: new Date().toISOString().slice(0, 10) });
+    assert.deepEqual(new Set(data?.map((r) => r.id)), new Set(expectedTeacher?.map((r) => r.id)));
+  });
+  await check("Teacher's global_search() can't find sections they don't teach", async () => {
+    const { data } = await teacher.rpc("global_search", { p_q: "class", p_limit: 50 });
+    assert.ok((data ?? []).filter((r) => r.kind === "class").every((r) => sectionIds.includes(r.id)));
+  });
+  await check("Teacher cannot edit a student or run an import", async () => {
+    const own = expectedTeacher![0]!.id;
+    await teacher.from("students").update({ notes: "teacher edit" }).eq("id", own);
+    const { data } = await admin.from("students").select("notes").eq("id", own).single();
+    assert.notEqual(data?.notes, "teacher edit");
+    const { error } = await teacher.rpc("import_students", { p_file_name: "x.csv", p_file_type: "csv", p_total_rows: 0, p_rows: [], p_errors: [] });
+    assert.ok(error, "teacher import unexpectedly succeeded");
+  });
+
   const { data: parentRow } = await admin.from("parents").select("id").eq("email", "parent@demo.school").single();
   const { data: links } = await admin.from("student_parents").select("student_id").eq("parent_id", parentRow!.id);
   const parent = await signIn("parent@demo.school", demoPassword);
@@ -215,6 +270,23 @@ async function roleScope() {
     const { data } = await parent.from("attendance_records").select("student_id").limit(1000);
     const own = new Set(links?.map((l) => l.student_id));
     assert.ok((data?.length ?? 0) > 0 && data!.every((r) => own.has(r.student_id)));
+  });
+  await check("Parent's student_directory() returns only their children", async () => {
+    const { data } = await parent.rpc("student_directory", { p_today: new Date().toISOString().slice(0, 10) });
+    assert.deepEqual(new Set(data?.map((r) => r.id)), new Set(links?.map((l) => l.student_id)));
+  });
+  await check("Parent's global_search() returns no staff, classes or other students", async () => {
+    const { data } = await parent.rpc("global_search", { p_q: "a", p_limit: 50 });
+    const own = new Set(links?.map((l) => l.student_id));
+    assert.ok((data ?? []).every((r) => r.kind === "student" && own.has(r.id)));
+  });
+  await check("Parent sees only messages to or from them", async () => {
+    const { data } = await parent.from("messages").select("id, direction, sender_parent_id");
+    assert.ok((data ?? []).every((m) => m.direction === "outbound" || m.sender_parent_id === parentRow!.id));
+  });
+  await check("Parent cannot read the dashboard of the school", async () => {
+    const { data } = await parent.rpc("dashboard_summary", { p_date: new Date().toISOString().slice(0, 10), p_streak_threshold: 3, p_low_rate: 80 });
+    assert.ok((data as { students_total: number }).students_total <= (links?.length ?? 0));
   });
   await check("Parent cannot read staff or other parents", async () => {
     const [{ data: s }, { data: p }] = await Promise.all([

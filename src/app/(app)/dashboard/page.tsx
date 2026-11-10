@@ -28,12 +28,12 @@ export default async function DashboardPage() {
         description={`${formatLongDate(today)} · ${session.school.name}`}
       />
       <KpiCards summary={summary} />
-      <div className="grid gap-4 lg:grid-cols-5 md:gap-5">
-        <div className="space-y-4 lg:col-span-3 md:space-y-5">
+      <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-5">
+        <div className="min-w-0 space-y-4 md:space-y-5 lg:col-span-3">
           <SchoolPulse summary={summary} />
           <NeedsAttention summary={summary} />
         </div>
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <AttendanceByClass sections={sections} />
         </div>
       </div>

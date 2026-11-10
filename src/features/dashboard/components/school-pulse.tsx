@@ -30,10 +30,10 @@ export function SchoolPulse({ summary }: { summary: DashboardSummary }) {
       </div>
       <ul className="divide-y">
         {pulse.signals.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 px-4 py-2.5">
+          <li key={s.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 sm:flex-nowrap">
             <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", DOT[s.status])} />
-            <span className="w-40 shrink-0 text-sm font-medium">{s.label}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{s.detail}</span>
+            <span className="shrink-0 text-sm font-medium sm:w-40">{s.label}</span>
+            <span className="w-full min-w-0 pl-5.5 text-sm text-muted-foreground sm:w-auto sm:flex-1 sm:truncate sm:pl-0">{s.detail}</span>
             <span className="sr-only">Status: {WORD[s.status]}</span>
             <span
               aria-hidden

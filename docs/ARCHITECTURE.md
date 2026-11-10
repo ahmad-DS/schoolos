@@ -1,99 +1,122 @@
-# SchoolOS Architecture (Phase 1)
+# SchoolOS Architecture (Phases 1–2)
 
-SchoolOS is a multi-tenant School Operations OS for small and mid-sized private schools in India. Phase 1 delivers the foundation: schema, tenancy, auth, RBAC, design system, app shell and demo data. Decisions are recorded in [`docs/adr/`](adr/), and working rules live in [`docs/guidelines/`](guidelines/).
+SchoolOS is a multi-tenant School Operations OS for small and mid-sized private schools in India. Phase 1 laid the foundation: schema, tenancy, auth, RBAC, the design system, the app shell and demo data. Phase 2 adds the Dashboard, Students and the student profile, global search, Classes & Sections, and Student Import. Decisions live in [`docs/adr/`](adr/), and working rules in [`docs/guidelines/`](guidelines/).
 
-> **Spec status:** `SPEC.md` was not available when Phase 1 was built. Items marked **(A)** are assumptions to check against the spec.
+> **Spec status:** `SPEC.md` has not been provided. Items marked **(A)** are assumptions, listed in §9.
 
 ## 1. System overview
 
 ```
 Browser ── Next.js 16 (App Router, React 19, Cache Components)
-             ├─ proxy.ts           refresh Supabase session, redirect unauthenticated → /login
-             ├─ Server Components  read through features/*/queries.ts (user-scoped client, RLS on)
-             ├─ Server Actions     createAction(): requireRole → Zod → handler → logActivity
-             └─ lib/supabase/admin  service role, used ONLY by seed, scripts and system jobs
+             ├─ proxy.ts            refresh session; redirect unauthenticated → /login (optimistic only)
+             ├─ Server Components   features/*/queries.ts → user-scoped Supabase client (RLS on)
+             ├─ Server Actions      createAction(): requireRole → Zod → handler → typed result + audit
+             └─ lib/supabase/admin  service role: seed, scripts, reviewed system jobs ONLY
                       │
-Supabase (hosted) ── Postgres 17 + RLS ── Auth (email/password) ── Storage (Phase 2+)
+Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth ── Storage (private bucket)
 ```
 
-- **One app, feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): `src/features/<feature>/{components,actions.ts,queries.ts,schemas.ts}`. A feature may import from `lib/`, `components/` and `types/`, never from another feature's internals.
-- **Pure domain logic** in `src/lib/domain` has no React, Next or Supabase imports, so it can be unit-tested and reused by workers or a mobile app later.
-- **Cache Components on** ([ADR-0009](adr/0009-cache-components-and-session-reads.md)): session reads happen only inside `<Suspense>` boundaries. The authenticated shell streams in, and static chrome prerenders.
+- **Feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): each lives in `src/features/<name>/{components,actions.ts,queries.ts,schemas.ts}`. The current modules are auth, dashboard, students, search, classes, import, communication and tasks (the last two are read-only).
+- **Business rules** live in `src/lib/domain` as pure TypeScript functions with unit tests: attendance rate, consecutive absences, risk, profile completeness, the school pulse and KPIs, and import validation. Components and SQL hold no thresholds.
+- **Cache Components on** ([ADR-0009](adr/0009-cache-components-and-session-reads.md)). Session reads call `connection()` and run inside `<Suspense>`. Tenant data is never cached ([caching.md](guidelines/caching.md)).
 
-## 2. Tenancy and security model
+## 2. Tenancy and security
 
-Shared database, shared schema, with `school_id` on every tenant row ([ADR-0002](adr/0002-shared-schema-tenancy.md)). There are three layers of isolation:
+- **One shared schema,** with `school_id` on every tenant row ([ADR-0002](adr/0002-shared-schema-tenancy.md)). Isolation is enforced in three places:
+  1. **Composite foreign keys** on `(school_id, id)`, so a row can't reference another tenant's data.
+  2. **RLS on every table** ([ADR-0004](adr/0004-rls-strategy.md)). It uses security-definer helpers in the private `app` schema:
+     - `current_school_id`, `has_role`, `is_school_admin`, `is_staff`
+     - `teacher_section_ids`, `teacher_student_ids`
+     - `parent_student_ids`, `parent_section_ids`
+  3. **`requireRole()`** in every page, action and route handler, plus a per-request **scope** (`lib/auth/scope.ts`). The query layer re-applies the teacher-section and parent-children filters as defence in depth.
+- **Never trusted from the client:** `school_id` and the actor. Both come from the session or `app.current_school_id()`. A student id from another school, or outside the user's scope, returns the same 404 as an unknown id.
+- **Users and roles** ([ADR-0003](adr/0003-memberships-and-active-school.md)): `auth.users` 1:1 `users` 1:N `school_memberships(school_id, user_id, role)`. A session acts in one active school. The effective role is the highest one held: principal > admin > teacher > parent **(A)**.
+- **Files** ([ADR-0011](adr/0011-student-files-storage.md)) live in the private bucket `student-files` at `{school_id}/students/{student_id}/{photo|documents}/…`:
+  - Storage RLS mirrors student visibility.
+  - Writes are admin-only.
+  - Files are served through signed URLs that expire after 1 hour for photos and 2 minutes for documents.
+  - Uploads are validated on the server by size and magic bytes.
 
-1. **Composite foreign keys.** Every tenant table has `UNIQUE (school_id, id)`, and children reference `(school_id, parent_id)`, so a row can never point at another tenant's row, even through a bug or the service role.
-2. **Row Level Security** on every tenant table ([ADR-0004](adr/0004-rls-strategy.md)). Policies call `security definer` helpers in the private `app` schema, wrapped in `(select …)` so Postgres evaluates them once per statement:
-   - `app.current_school_id()` reads the `active_school_id` claim from `app_metadata`, verifies an active membership, and falls back to the user's first membership.
-   - `app.has_role(app_role[])`, `app.is_school_admin()`, `app.is_staff()`
-   - `app.teacher_section_ids()` returns the sections the user teaches, via `staff_section_assignments` plus class-teacher assignments.
-   - `app.parent_student_ids()` returns the user's linked children, via `student_parents`.
-3. **Application checks.** `requireRole()` runs in every protected page and server action. These checks are for UX and defence in depth; RLS is the authority.
-
-Users and roles ([ADR-0003](adr/0003-memberships-and-active-school.md)): `auth.users` 1:1 `public.users` (profile) 1:N `school_memberships(school_id, user_id, role)`. One login can hold several roles in several schools. A session acts in one active school. When a user holds several roles there, the effective role follows the priority principal > admin > teacher > parent **(A)**.
-
-## 3. Schema (see `supabase/migrations/`)
+## 3. Schema (`supabase/migrations/`)
 
 | Area | Tables |
 |---|---|
 | Tenancy and identity | `schools`, `users`, `school_memberships` |
-| Academic structure | `academic_sessions`, `classes`, `sections` |
-| People | `staff`, `staff_section_assignments`, `students`, `parents`, `student_parents`, `student_documents` |
-| Attendance | `attendance` (one register per section per day, `UNIQUE(section_id, date)`), `attendance_records` (client-generated UUID PK, status `present/absent/late/leave`) |
-| Communication | `message_templates`, `messages`, `message_recipients` **(A)** |
-| Work | `tasks` **(A)**, `notifications` |
-| Telemetry | `activity_logs` (audit, append-only), `analytics_events` (product analytics), `feedback` |
+| Academic | `academic_sessions`, `classes`, `sections`, `staff`, `staff_section_assignments` |
+| Students | `students`, `parents`, `student_parents`, `student_documents`, `student_imports`, `student_import_errors` |
+| Attendance | `attendance` (`UNIQUE(section_id, date)`), `attendance_records` (client UUID PK; `present/absent/late/leave`) |
+| Communication | `message_templates`, `messages` (`direction` outbound/inbound, `replied_at`), `message_recipients` **(A)** |
+| Work and telemetry | `tasks` **(A)**, `notifications`, `activity_logs`, `analytics_events`, `feedback` |
 
-Conventions: uuid PKs, `created_at`/`updated_at` maintained by the `app.set_updated_at()` trigger on every table, `created_by → users` where a human creates the row, Postgres enums for closed sets, and `jsonb` only for open-ended metadata. `attendance_records` denormalises `section_id`, which a composite FK keeps consistent, so teacher RLS needs no join ([ADR-0007](adr/0007-offline-ready-attendance.md)).
+**Read model** ([ADR-0010](adr/0010-sql-read-functions.md)): `student_metrics`, `student_directory`, `section_overview`, `dashboard_summary` and `global_search`.
+- They are `SECURITY INVOKER`, so RLS applies inside them.
+- They return raw metrics only. Thresholds from `lib/domain` are passed in as parameters.
 
-## 4. Auth flow
+**Write path for imports** ([ADR-0012](adr/0012-import-pipeline.md)): `import_students(...)`.
+- It writes students, parents, links, the run record, the errors and the audit entry in **one transaction**.
+- It checks `is_school_admin()` itself, rather than relying on the caller.
 
-`AuthProvider` interface (`lib/auth/provider.ts`) with a `SupabaseAuthProvider` implementation ([ADR-0005](adr/0005-auth-provider-abstraction.md)). The login server action signs in, then runs `logActivity('auth.login')` and `track('login')`, then redirects to `/dashboard`. `getSession()` is memoised per request with React `cache()` and returns `{ user, role, roles, schoolId, school }`. It verifies the JWT with `getClaims()`. `proxy.ts` refreshes cookies and denies by default: every path except `/`, `/login` and static assets requires a session. Public sign-up is disabled.
+## 4. Request flows
+
+- **Login.** The server action signs in, then `logActivity('auth.login')` and `track('login_succeeded')` run. The user is then redirected to `homeFor(role)`: `/dashboard` for principal and admin, `/classes` for teachers, `/portal` for parents.
+- **Reads.** Each page calls `requireRole(...rolesFor(permission))`, then a `queries.ts` function (RLS plus scope), then renders on the server. List filters live in the URL query string.
+- **Writes.** Every write goes through `createAction({ label, roles, schema, handler })`, which authorises, then validates with Zod, then runs the handler. Database errors map to specific messages (`lib/actions/db-errors.ts`). Student edits, photo and document changes, class-teacher changes and imports write to `activity_logs`.
+- **Analytics.** The events are `login_succeeded`, `logout`, `student_view`, `student_search` and `student_import` (parsed, validated, imported). Properties never include personal data.
 
 ## 5. Route map
 
-| Route | Roles | Phase 1 content |
+| Route | Roles | Content |
 |---|---|---|
-| `/` (marketing) | public | Landing page |
-| `/login` (auth) | public | Login form, demo credentials, one-click demo login per role |
-| `/dashboard` | all | EmptyState |
-| `/students`, `/attendance`, `/communication`, `/notifications` | all (scoped by RLS) | EmptyState |
-| `/tasks` | principal, admin, teacher | EmptyState |
-| `/reports`, `/staff`, `/classes`, `/activity`, `/settings` | principal, admin | EmptyState |
+| `/`, `/login` | public | Landing page; login with demo accounts |
+| `/dashboard` | principal, admin | Command center: KPIs, school pulse, Needs Attention deep links, today by section. Teachers and parents are redirected. |
+| `/portal` | parent | Children cards (minimal parent portal) |
+| `/students` | all (scoped) | Directory: server-side search, URL filters, sort, 25 per page |
+| `/students/[id]` | all (scoped) | Profile with tabs (`?tab=`): overview, personal, parents, attendance, communication, documents, activity (admins only) |
+| `/students/import` (+ `/template`) | principal, admin | Five-step import wizard, template and 500-row sample |
+| `/classes`, `/classes/[sectionId]` | principal, admin, teacher (own sections) | Sections by class, today's %, class-teacher reassignment (admins) |
+| `/communication`, `/tasks` | staff (parents: own messages) | Read-only lists with `?filter=` (unanswered, overdue) |
+| `/attendance`, `/reports`, `/staff`, `/settings`, `/notifications`, `/activity` | per permission map | Placeholders for later phases |
 
-The navigation config (`lib/rbac/navigation.ts`) derives from the permission map, so the menu and route guards cannot drift apart.
+## 6. Components
 
-## 6. Component map
-
-- `components/ui/`: shadcn/ui (Radix, "nova") primitives restyled with SchoolOS tokens, plus the design-system wrappers `Modal`, `Drawer`, `EmptyState`, `ConfirmDialog`, `StatusBadge`, `Toast` (Sonner) and the rest.
-- `components/layout/`: `AppShell` (server), `Sidebar` (desktop ≥ md), `BottomNav` and "More" sheet (mobile), `TopBar`, `GlobalSearch` (prototype placeholder; `/` focuses it), `UserMenu`, `PageHeader`.
-- Tokens are defined in `src/app/globals.css`: a neutral palette, one accent (indigo), and status colours `danger/warning/caution/success`, which map to red/orange/yellow/green.
+- **`components/ui`:** the shadcn/ui primitives, plus `Modal`, `Drawer` (bottom sheet on mobile), `ConfirmDialog`, `EmptyState`, `StatusBadge`, `StatCard`, `FilterTabs`, `PrototypeButton` (disabled with a tooltip), `PagePagination` and `UserAvatar`.
+- **`components/layout`:** `AppShell`, `Sidebar`, `BottomNav` (four items plus "More"), `TopBar`, `GlobalSearch` (a combobox: `/` focuses it, arrow keys move, Enter opens, Esc closes), `PageHeader`.
 
 ## 7. Dependencies
 
-Required stack: next, react, typescript, tailwindcss, shadcn/ui (`radix-ui`, `class-variance-authority`, `cn`, `tw-animate-css`, `sonner`), `@supabase/supabase-js`, `@supabase/ssr`, zod, react-hook-form, lucide-react, recharts (installed, unused), date-fns, papaparse, exceljs (replaced `xlsx@0.18.5`, which has known advisories), `@faker-js/faker` (dev).
+These are all from the required stack. The full list is in `package.json`. Additions beyond the brief, with reasons:
+- `@hookform/resolvers`: connects Zod and react-hook-form.
+- `server-only`: a build guard that keeps server code out of the browser.
+- `tsx` and `dotenv`: run the scripts.
+- `supabase`: the CLI, pinned per project.
+- `vitest`: unit tests.
+- `@playwright/test`: end-to-end tests.
+- `exceljs`: replaced `xlsx@0.18.5` because of its advisories. Only exceljs's plain values are read.
 
-Additions, each with its reason:
-- `@hookform/resolvers`: the Zod ↔ react-hook-form bridge.
-- `server-only`: a build-time guard against importing server code into client bundles.
-- `tsx`, `dotenv` (dev): run the TypeScript seed and RLS test with `.env.local`.
-- `supabase` (dev): CLI pinned per project.
+## 8. Scripts
 
-## 8. Environments and scripts
-
-`.env.local` (see `.env.example`) holds the Supabase URL, publishable/anon key, service-role key (server and scripts only), and the demo password. Scripts:
-- `pnpm db:push` applies migrations to the linked project.
-- `pnpm db:types` regenerates `src/types/database.ts`.
-- `pnpm seed` resets and rebuilds the demo school idempotently ([ADR-0008](adr/0008-idempotent-tenant-scoped-seed.md)).
-- `pnpm test:rls` runs the cross-tenant isolation test.
+- `pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm typecheck`
+- `pnpm test` runs the unit tests and `pnpm test:e2e` runs Playwright. E2E expects seeded data; it starts or reuses `localhost:3100`.
+- `pnpm test:rls` runs the cross-tenant and role-scope checks against `.env.local`, or against the file named in `ENV_FILE`.
+- `pnpm seed` rebuilds the demo school and its Storage files. It's idempotent.
+- `pnpm import:sample` regenerates the 500-row import sample.
+- `pnpm db:push` and `pnpm db:types` update the hosted project.
+- `pnpm db:reset:local` and `pnpm db:types:local` do the same for the local stack.
 
 ## 9. Assumptions (to verify against SPEC.md)
 
-1. Tables beyond the brief (`student_documents`, `messages`, `message_recipients`, `tasks`) and their columns are inferred.
-2. Role priority when one user holds several roles in a school is principal > admin > teacher > parent.
-3. Emergency contact is stored as fields on `students`, not as a separate table.
-4. Teachers see the students and attendance of their assigned sections only. Parents see their linked children, those children's attendance, and their own notifications only.
-5. The academic year runs April to March, and the time zone is `Asia/Kolkata`.
-6. Landing and login copy is placeholder text written to the brief, not to spec sections 7 and 41.
+1. **Inferred schema.** Tables and columns beyond the brief are inferred: `student_documents`, `messages`, `message_recipients`, `tasks` and the inbound-message fields.
+2. **Role priority.** A user holding several roles acts as the highest: principal > admin > teacher > parent. "Admin only" features are also open to principals.
+3. **Emergency contact** is stored as fields on `students`.
+4. **Attendance rules:**
+   - The look-back window is 30 days.
+   - Late counts as present.
+   - Leave is excluded from the denominator and ends an absence streak.
+   - At risk means 3 or more consecutive absences, or attendance below 80%. Critical means below 70%, or a streak combined with attendance below 80%.
+5. **Profile completeness** is 10 equally weighted items: photo, date of birth, gender, address, blood group, emergency contact, a linked parent, a parent phone, a parent email, and all required documents. The required documents are the birth certificate, Aadhaar card, address proof and passport photo, plus a transfer certificate from Class 2 up.
+6. **KPI definitions:**
+   - Pending actions = open tasks + sections that haven't submitted today's attendance.
+   - Unresolved issues = unanswered parent messages + students on an absence streak + overdue tasks.
+   - Messages sent counts school messages over the last 7 days.
+7. **Personal details fields** are those in §12 of the spec as inferred: name, gender, date of birth, roll number, blood group, address, city, emergency contact and notes.
+8. **School settings.** The academic year runs April to March, and the time zone is `Asia/Kolkata`.
