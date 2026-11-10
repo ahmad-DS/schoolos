@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "import:sample": "tsx supabase/seed/generate-import-sample.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.5",
