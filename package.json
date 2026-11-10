@@ -13,7 +13,10 @@
     "db:types": "supabase gen types typescript --linked --schema public > src/types/database.ts",
     "db:types:local": "supabase gen types typescript --schema public > src/types/database.ts",
     "db:reset:local": "supabase db reset && pnpm seed",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.5",

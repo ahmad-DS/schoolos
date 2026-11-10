@@ -10,6 +10,7 @@ import { track } from "@/lib/analytics/track";
 import { loadSession } from "@/lib/auth";
 import { SupabaseAuthProvider } from "@/lib/auth/supabase-provider";
 import { demoConfig } from "@/lib/env";
+import { homeFor } from "@/lib/rbac/permissions";
 import type { ServerSupabase } from "@/lib/supabase/server";
 
 import { demoEmailFor } from "./demo-accounts";
@@ -36,30 +37,33 @@ async function signInAndRecord(
     logActivity(supabase, session, { action: "auth.login", metadata: { method } }),
     track(supabase, session, "login_succeeded", { role: session.role, method }, "/login"),
   ]);
-  return null;
+  return { home: homeFor(session.role) };
 }
 
 export const signIn = createPublicAction({
+  label: "sign you in",
   schema: loginSchema,
   handler: async ({ email, password, next }, { supabase }) => {
-    const failure = await signInAndRecord(supabase, email, password, "password");
-    if (failure) return failure;
-    redirect(safeNextPath(next));
+    const result = await signInAndRecord(supabase, email, password, "password");
+    if ("ok" in result) return result;
+    redirect(safeNextPath(next, result.home));
   },
 });
 
 export const demoSignIn = createPublicAction({
+  label: "start the demo session",
   schema: demoLoginSchema,
   handler: async ({ role }, { supabase }) => {
     const demo = demoConfig();
     if (!demo.enabled) return fail("Demo login is disabled in this environment.");
-    const failure = await signInAndRecord(supabase, demoEmailFor(role), demo.password, "demo");
-    if (failure) return failure;
-    redirect("/dashboard");
+    const result = await signInAndRecord(supabase, demoEmailFor(role), demo.password, "demo");
+    if ("ok" in result) return result;
+    redirect(result.home);
   },
 });
 
 export const signOut = createAction({
+  label: "sign you out",
   roles: [],
   schema: z.object({}),
   handler: async (_input, { supabase, session }) => {

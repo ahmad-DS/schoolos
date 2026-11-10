@@ -17,12 +17,15 @@ type Ctx<TSession> = { session: TSession; supabase: ServerSupabase };
  * (redirect, forbidden) propagate. Unexpected errors become a generic message.
  */
 export function createAction<S extends z.ZodType, T>(config: {
+  /** What the action does, for error messages: "update the student". */
+  label: string;
   /** Roles allowed to call the action. Empty array = any signed-in member. */
   roles: readonly Role[];
   schema: S;
   handler: (input: z.infer<S>, ctx: Ctx<Session>) => Promise<ActionResult<T>>;
 }) {
   return wrap(
+    config.label,
     config.schema,
     async () => ({ session: await requireRole(...config.roles), supabase: await createServerSupabase() }),
     config.handler,
@@ -31,10 +34,12 @@ export function createAction<S extends z.ZodType, T>(config: {
 
 /** For the few unauthenticated actions (login). Still validated and error-safe. */
 export function createPublicAction<S extends z.ZodType, T>(config: {
+  label: string;
   schema: S;
   handler: (input: z.infer<S>, ctx: Ctx<null>) => Promise<ActionResult<T>>;
 }) {
   return wrap(
+    config.label,
     config.schema,
     async () => ({ session: null, supabase: await createServerSupabase() }),
     config.handler,
@@ -42,6 +47,7 @@ export function createPublicAction<S extends z.ZodType, T>(config: {
 }
 
 function wrap<S extends z.ZodType, T, C>(
+  label: string,
   schema: S,
   authorize: () => Promise<C>,
   run: (input: z.infer<S>, ctx: C) => Promise<ActionResult<T>>,
@@ -57,13 +63,15 @@ function wrap<S extends z.ZodType, T, C>(
           const key = issue.path.join(".") || "_form";
           fieldErrors[key] ??= issue.message;
         }
-        return { ok: false, error: "Please check the highlighted fields.", fieldErrors };
+        const first = Object.values(fieldErrors)[0];
+        return { ok: false, error: first ? `Couldn't ${label}: ${first}` : `Couldn't ${label}.`, fieldErrors };
       }
       return await run(parsed.data, ctx);
     } catch (error) {
       unstable_rethrow(error);
-      console.error("[action] unexpected error", error);
-      return { ok: false, error: "Something went wrong. Please try again." };
+      console.error(`[action] ${label}: unexpected error`, error);
+      const detail = error instanceof Error && error.message ? ` (${error.message.slice(0, 120)})` : "";
+      return { ok: false, error: `Couldn't ${label} because of an unexpected server error${detail}. Please try again.` };
     }
   };
 }

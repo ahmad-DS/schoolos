@@ -5,7 +5,16 @@ import type { ServerSupabase } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
 
 /** Audit actions, named `entity.verb`. Extend as features land. */
-export type ActivityAction = "auth.login" | "auth.logout";
+export type ActivityAction =
+  | "auth.login"
+  | "auth.logout"
+  | "student.updated"
+  | "student.photo_updated"
+  | "student.photo_removed"
+  | "student.document_uploaded"
+  | "student.document_removed"
+  | "student.imported"
+  | "section.class_teacher_changed";
 
 export type ActivityInput = {
   action: ActivityAction;

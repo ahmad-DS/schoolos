@@ -14,9 +14,9 @@ export const demoLoginSchema = z.object({
 });
 
 /** Only allow same-origin relative redirects after login (prevents open redirects). */
-export function safeNextPath(next: string | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/login")) {
-    return "/dashboard";
+export function safeNextPath(next: string | undefined, fallback = "/dashboard"): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/login") || next.includes("\\")) {
+    return fallback;
   }
   return next;
 }

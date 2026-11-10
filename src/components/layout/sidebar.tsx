@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { navFor, type NavItem } from "@/lib/rbac/navigation";
+import { homeFor } from "@/lib/rbac/permissions";
 import type { Role } from "@/lib/rbac/roles";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ export function Sidebar({ role, schoolName }: { role: Role; schoolName: string }
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
       <div className="flex h-14 items-center border-b px-4">
-        <Link href="/dashboard" className="rounded-md focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href={homeFor(role)} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring">
           <Brand />
         </Link>
       </div>

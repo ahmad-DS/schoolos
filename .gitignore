@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local scratch scripts
+/.shot.mts
+/.tmp-*
+/test-results/
+/playwright-report/
