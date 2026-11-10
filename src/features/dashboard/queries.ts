@@ -13,6 +13,7 @@ export type SectionToday = {
   grade_level: number;
   class_order: number;
   section_name: string;
+  room: string | null;
   class_teacher_id: string | null;
   class_teacher_name: string | null;
   student_count: number;
