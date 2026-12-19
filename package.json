@@ -9,7 +9,7 @@
     "lint": "eslint",
     "seed": "tsx supabase/seed/seed.ts",
     "test:rls": "tsx supabase/tests/rls.test.ts",
-    "db:push": "supabase db push",
+    "db:push": "supabase db push --remote",
     "db:types": "supabase gen types typescript --linked --schema public > src/types/database.ts",
     "db:types:local": "supabase gen types typescript --schema public > src/types/database.ts",
     "db:reset:local": "supabase db reset && pnpm seed",

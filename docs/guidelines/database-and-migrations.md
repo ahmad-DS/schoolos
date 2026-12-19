@@ -3,7 +3,7 @@
 ## Changing the schema
 1. `pnpm exec supabase migration new <verb_noun>`, e.g. `add_fee_tables`.
 2. Write forward-only SQL. Never edit a migration that has been pushed to a shared project.
-3. Apply it locally with `pnpm db:reset:local`, or push to hosted with `pnpm db:push`.
+3. Apply it locally with `pnpm db:reset:local`, or push to hosted with `pnpm db:push` (run `pnpm exec supabase link` once first).
 4. Run `pnpm db:types` and commit the regenerated `src/types/database.ts`.
 5. Run `pnpm test:rls`.
 
