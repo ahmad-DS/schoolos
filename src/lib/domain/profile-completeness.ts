@@ -60,7 +60,10 @@ export function completenessFromMissingCount(missingCount: number): number {
   return Math.round(((total - Math.min(Math.max(missingCount, 0), total)) / total) * 100);
 }
 
-/** Documents every student must provide. Transfer certificate from Class 2 up. */
+/**
+ * Documents every student must provide. Transfer certificate from Class 2 up.
+ * MUST match app.required_documents() (migration *_count_missing_documents.sql).
+ */
 export function requiredDocuments(gradeLevel: number | null): DocumentType[] {
   const base: DocumentType[] = ["birth_certificate", "aadhaar_card", "address_proof", "passport_photo"];
   return gradeLevel !== null && gradeLevel >= 2 ? [...base, "transfer_certificate"] : base;

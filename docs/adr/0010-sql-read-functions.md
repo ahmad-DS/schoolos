@@ -9,7 +9,7 @@ The dashboard, directory and search need aggregates: attendance %, absence strea
 ## Decision
 - **Read functions in `public`.** They are `student_metrics`, `student_directory`, `section_overview`, `dashboard_summary` and `global_search`, written as `language sql stable SECURITY INVOKER`. RLS on the underlying tables therefore applies to the caller, and a teacher's `student_directory()` only ever contains their sections.
 - **Raw metrics only.** The functions return counts, rates, streaks and boolean completeness flags. Thresholds (3-day streak, 80% low attendance) come from `lib/domain/attendance.ts` and are passed in as arguments. TypeScript turns the raw numbers into labels, tones and risk levels.
-- **One flag list, mirrored.** The completeness flags in `student_metrics` mirror `PROFILE_ITEMS` in `lib/domain/profile-completeness.ts`. A unit test pins the item count, and both files reference each other.
+- **One flag list, mirrored.** The completeness flags in `student_metrics` mirror `PROFILE_ITEMS` in `lib/domain/profile-completeness.ts`. A unit test pins the item count, and both files reference each other. The required documents are mirrored the same way, in `app.required_documents()` and `requiredDocuments()`.
 - **PostgREST on top.** The directory filters, sorts and paginates on the function result (`.rpc(...).select().ilike().order().range()` with `count: 'exact'`).
 - **Restricted execution.** `execute` is revoked from `anon` and granted to `authenticated`.
 

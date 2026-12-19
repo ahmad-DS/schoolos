@@ -141,6 +141,34 @@ async function crossTenant() {
       assert.ok(error, "insert unexpectedly succeeded");
     });
 
+    await check("Admin cannot change a principal's or another admin's role", async () => {
+      for (const role of ["principal", "admin"] as const) {
+        const { data: row, error } = await admin.from("school_memberships").insert({ school_id: a.schoolId, user_id: b.userId, role }).select("id").single();
+        assert.equal(error, null, error?.message);
+        await asA.from("school_memberships").update({ role: "parent" }).eq("id", row!.id);
+        const { data } = await admin.from("school_memberships").select("role").eq("id", row!.id).single();
+        await admin.from("school_memberships").delete().eq("id", row!.id);
+        assert.equal(data?.role, role);
+      }
+    });
+    await check("Admin can still change a teacher to a parent, but not to an admin", async () => {
+      const { data: row } = await admin.from("school_memberships").insert({ school_id: a.schoolId, user_id: b.userId, role: "teacher" }).select("id").single();
+      const promoted = await asA.from("school_memberships").update({ role: "admin" }).eq("id", row!.id);
+      const changed = await asA.from("school_memberships").update({ role: "parent" }).eq("id", row!.id).select("role");
+      await admin.from("school_memberships").delete().eq("id", row!.id);
+      assert.equal(promoted.error?.code, "42501", "promotion was allowed");
+      assert.deepEqual(changed.data, [{ role: "parent" }], changed.error?.message);
+    });
+    await check("A student with no document rows is missing every required document", async () => {
+      const missing = async () => (await asA.rpc("student_metrics", { p_today: "2026-11-02" }).eq("student_id", a.studentId).single()).data?.docs_missing;
+      assert.equal(await missing(), 4);
+      const onFile = await admin.from("student_documents").insert({ school_id: a.schoolId, student_id: a.studentId, document_type: "aadhaar_card", status: "submitted" });
+      assert.equal(onFile.error, null, onFile.error?.message);
+      assert.equal(await missing(), 3);
+      await admin.from("classes").update({ grade_level: 2 }).eq("school_id", a.schoolId);
+      assert.equal(await missing(), 4, "transfer certificate from Class 2");
+    });
+
     // Phase 2: read functions are SECURITY INVOKER, so RLS applies inside them.
     await check("A's student_directory() returns only A's students", async () => {
       const { data, error } = await asA.rpc("student_directory", { p_today: "2026-11-02" });
@@ -278,6 +306,11 @@ async function teacherDates() {
       const message = await teacher.from("messages").insert({ school_id: t.schoolId, body: "x", created_by: teacherId! }).select("id").single();
       const direct = await teacher.from("message_recipients").insert({ school_id: t.schoolId, message_id: message.data!.id, parent_id: otherParentId, student_id: otherStudent });
       assert.equal(direct.error?.code, "42501", "direct recipient insert was allowed");
+      const recipient = (parent_id: string) => ({ school_id: t.schoolId, message_id: message.data!.id, parent_id, student_id: t.studentId });
+      const mismatched = await teacher.from("message_recipients").insert(recipient(otherParentId));
+      assert.equal(mismatched.error?.code, "42501", "another family's parent was addressed through the teacher's own student");
+      const linked = await teacher.from("message_recipients").insert(recipient(parentId));
+      assert.equal(linked.error, null, linked.error?.message);
     });
     await check("Parent can write only about their own child, and can't broadcast", async () => {
       assert.ok((await send(parent, "school", null)).error, "parent broadcast succeeded");
