@@ -27,7 +27,7 @@ export async function loadSession(supabase: ServerSupabase): Promise<Session | n
   const verified = await new SupabaseAuthProvider(supabase).getVerifiedUser();
   if (!verified) return null;
 
-  const [{ data: profile }, { data: memberships }] = await Promise.all([
+  const [{ data: profile }, { data: memberships, error }] = await Promise.all([
     supabase.from("users").select("full_name, email").eq("id", verified.id).maybeSingle(),
     supabase
       .from("school_memberships")
@@ -36,7 +36,9 @@ export async function loadSession(supabase: ServerSupabase): Promise<Session | n
       .eq("status", "active"),
   ]);
 
-  if (!memberships?.length) return null;
+  // A failed read is not "no school": throw, so the error page offers a retry.
+  if (error) throw new Error(`Couldn't load your school: ${error.message}`);
+  if (!memberships.length) return null;
 
   const claimed = verified.appMetadata.active_school_id;
   const schoolId = resolveActiveSchool(

@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { NO_SCHOOL_REASON } from "@/lib/routes";
+
 /**
  * Runs before every matched request:
  * 1. Refreshes the Supabase session cookie.
@@ -45,7 +47,9 @@ export async function proxy(request: NextRequest) {
     return withCookies(NextResponse.redirect(url), response);
   }
 
-  if (signedIn && pathname === "/login") {
+  // With no school there is no dashboard to go to: let them sign in as someone else.
+  const noSchool = request.nextUrl.searchParams.get("reason") === NO_SCHOOL_REASON;
+  if (signedIn && pathname === "/login" && !noSchool) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";

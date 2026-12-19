@@ -14,7 +14,7 @@ import { homeFor } from "@/lib/rbac/permissions";
 import type { ServerSupabase } from "@/lib/supabase/server";
 
 import { demoEmailFor } from "./demo-accounts";
-import { demoLoginSchema, loginSchema, safeNextPath } from "./schemas";
+import { demoLoginSchema, loginSchema, NO_SCHOOL_MESSAGE, safeNextPath } from "./schemas";
 
 async function signInAndRecord(
   supabase: ServerSupabase,
@@ -30,7 +30,7 @@ async function signInAndRecord(
   const session = await loadSession(supabase);
   if (!session) {
     await auth.signOut();
-    return fail("Your account is not linked to a school yet. Please contact your school office.");
+    return fail(NO_SCHOOL_MESSAGE);
   }
 
   await Promise.all([
