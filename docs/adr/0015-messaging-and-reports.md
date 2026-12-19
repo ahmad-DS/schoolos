@@ -16,3 +16,4 @@ Staff need to message parents, parents need to write back, and the office needs 
 ## Consequences
 - Parents without an app account receive nothing; their recipient rows stay `pending`.
 - Teachers can still read all of the school's messages, as before.
+- Signed-in users can update only `read_at` on `message_recipients`; otherwise a parent could repoint their row at another family's message.

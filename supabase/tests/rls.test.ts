@@ -291,6 +291,16 @@ async function teacherDates() {
       const seen = await parent.from("messages").select("id").eq("id", reply.data!);
       assert.equal(seen.data?.length, 1, "parent can't read the reply");
     });
+    await check("Parent can't repoint their recipient row to read someone else's message", async () => {
+      const office = await signIn(t.email, password);
+      assert.equal((await send(office, "student", otherStudent)).error, null);
+      const { data: secret } = await admin.from("message_recipients").select("message_id").eq("parent_id", otherParentId).limit(1).single();
+      const { data: own } = await admin.from("message_recipients").select("id").eq("parent_id", parentId).limit(1).single();
+      const moved = await parent.from("message_recipients").update({ message_id: secret!.message_id }).eq("id", own!.id);
+      const read = await parent.from("messages").select("id").eq("id", secret!.message_id);
+      assert.equal(read.data?.length, 0, "parent read another family's message");
+      assert.equal(moved.error?.code, "42501", "update was allowed");
+    });
     await check("attendance_report() is limited by role", async () => {
       const report = async (client: Client) => (await client.rpc("attendance_report", { p_from: "2026-11-01", p_to: today })).data?.map((r) => r.student_id);
       assert.deepEqual(new Set(await report(parent)), new Set([t.studentId]));
