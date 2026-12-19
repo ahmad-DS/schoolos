@@ -90,7 +90,7 @@ export default async function StudentProfilePage(props: PageProps<"/students/[id
 
       <ProfileTabs studentId={s.id} active={tab} showActivity={showActivity} />
 
-      {tab === "overview" ? <OverviewTab profile={profile} editable={editable} canManage={canManage} /> : null}
+      {tab === "overview" ? <OverviewTab profile={profile} editable={editable} canManage={canManage} canMessage={can(session.role, "communication:send")} /> : null}
       {tab === "personal" ? (
         <PersonalDetails
           student={editable}

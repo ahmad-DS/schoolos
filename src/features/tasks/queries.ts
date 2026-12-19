@@ -23,3 +23,17 @@ export async function listTasks(session: Session, filter: TaskFilter) {
   if (error) throw new Error(`Couldn't load tasks: ${error.message}`);
   return { today, tasks: data ?? [] };
 }
+
+/** Staff with an app account, for assigning tasks (the office only; RLS hides memberships from others). */
+export async function listAssignees(session: Session) {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("school_memberships")
+    .select("user_id, users!school_memberships_user_id_fkey(full_name)")
+    .eq("school_id", session.schoolId)
+    .eq("status", "active")
+    .neq("role", "parent");
+  if (error) throw new Error(`Couldn't load staff: ${error.message}`);
+  const byId = new Map((data ?? []).map((m) => [m.user_id, m.users?.full_name ?? "Staff member"]));
+  return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}

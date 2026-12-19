@@ -164,7 +164,7 @@ export type AttentionItem = {
   title: string;
   href: string;
   tone: "danger" | "warning" | "caution";
-  /** Offer a "Create task" shortcut (prototype until Phase 5). */
+  /** Offer a "Create task" shortcut. */
   taskable: boolean;
 };
 

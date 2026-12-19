@@ -66,17 +66,19 @@ export async function sendAbsenceAlerts(
       if (!kind && !last) continue;
 
       const parents = links.data.flatMap((l) => (l.student_id === studentId && l.parents ? [l.parents] : []));
+      let content = { subject: "", body: "" };
       const messageId = kind ? idFor(session.schoolId, studentId, date, (last?.seq ?? 0) + 1) : last!.id;
       if (kind) {
         const student = students.data.find((s) => s.id === studentId)!;
         const name = `${student.first_name} ${student.last_name ?? ""}`.trim();
+        content = alertMessage(kind, { name, date, status });
         const { error } = await supabase.from("messages").upsert(
           {
             id: messageId,
             school_id: session.schoolId,
             student_id: studentId,
             channel: "in_app",
-            ...alertMessage(kind, { name, date, status }),
+            ...content,
             audience: { type: "students", ids: [studentId], kind, alertDate: date, seq: (last?.seq ?? 0) + 1 },
             status: "sent",
             sent_at: now,
@@ -105,6 +107,21 @@ export async function sendAbsenceAlerts(
       }
 
       if (kind) {
+        const inbox = parents.flatMap((p) => (p.user_id ? [p.user_id] : []));
+        if (inbox.length) {
+          // Plain insert: staff may add notifications but not read other people's.
+          const { error } = await supabase.from("notifications").insert(
+            inbox.map((userId) => ({
+              school_id: session.schoolId,
+              user_id: userId,
+              type: `attendance.${kind}`,
+              title: kind === "absent" ? "Absence alert" : "Attendance correction",
+              body: content.body,
+              link: "/portal",
+            })),
+          );
+          if (error) console.error("[alerts] failed to notify", error.message);
+        }
         if (parents.some((p) => p.user_id)) result.notified++;
         else result.unreachable++;
       }

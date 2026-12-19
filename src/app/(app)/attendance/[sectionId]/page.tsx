@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { RegisterForm } from "@/features/attendance/components/register-form";
 import { getRegister } from "@/features/attendance/queries";
 import { getSection } from "@/features/classes/queries";
-import { selectClass } from "@/features/students/components/student-filters";
+import { selectClass } from "@/components/ui/native-select";
 import { requireRole } from "@/lib/auth";
 import { formatLongDate, todayInTimeZone } from "@/lib/domain/dates";
 import { canEditRegister, earliestEditableDate } from "@/lib/domain/register";

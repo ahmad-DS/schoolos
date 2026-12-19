@@ -18,6 +18,14 @@ async function cleanUp(sectionId: string) {
     .in("student_id", (students ?? []).map((s) => s.id))
     .contains("audience", { alertDate: today() });
   expect(alerts.error).toBeNull();
+  const { data: parent } = await db().from("users").select("id").eq("email", "parent@demo.school").single();
+  const notices = await db()
+    .from("notifications")
+    .delete()
+    .eq("user_id", parent!.id)
+    .like("type", "attendance.%")
+    .gte("created_at", `${today()}T00:00:00+05:30`);
+  expect(notices.error).toBeNull();
   // Records cascade.
   const register = await db().from("attendance").delete().eq("section_id", sectionId).eq("date", today());
   expect(register.error).toBeNull();

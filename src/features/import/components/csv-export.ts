@@ -1,9 +1,6 @@
 import Papa from "papaparse";
 
-/** Neutralise spreadsheet formula injection (=, +, -, @, tab, CR) in exported cells. */
-export function safeCell(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
+import { safeCell } from "@/lib/csv";
 
 export function downloadCsv(fileName: string, rows: Record<string, string | number>[]) {
   const csv = Papa.unparse(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, safeCell(String(v))]))));

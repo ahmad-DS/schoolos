@@ -18,3 +18,4 @@ We record every decision that is hard to reverse or that shapes how code gets wr
 | [0012](0012-import-pipeline.md) | Import: server parsing, two-pass validation, one transaction | Accepted |
 | [0013](0013-attendance-register-saves.md) | Attendance saves: no silent overwrite, draft until complete | Accepted |
 | [0014](0014-absence-alerts.md) | In-app absence alerts, sent when a register is saved | Accepted |
+| [0015](0015-messaging-and-reports.md) | Messaging through checked database functions; reports as CSV | Accepted |

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { selectClass } from "@/features/students/components/student-filters";
+import { selectClass } from "@/components/ui/native-select";
 import { ERROR_CODES, IMPORT_FIELDS, IMPORT_LIMITS, type ColumnMapping, type ImportErrorCode, type ImportField, type ImportRow } from "@/lib/domain/import/fields";
 import { applyMapping, mappingProblems } from "@/lib/domain/import/mapping";
 import type { ImportSummary, RowError } from "@/lib/domain/import/validate";

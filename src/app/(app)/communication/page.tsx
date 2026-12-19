@@ -2,14 +2,22 @@ import { ArrowDownLeft, ArrowUpRight, MessageSquare } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ActionForm } from "@/components/forms/action-form";
+
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { listMessages, type MessageFilter } from "@/features/communication/queries";
+import { replyToMessage } from "@/features/communication/actions";
+import { listClassGroups } from "@/features/classes/queries";
+import { ParentComposer, StaffComposer } from "@/features/communication/components/composer";
+import { listStudents } from "@/features/students/queries";
+import { Input } from "@/components/ui/input";
+import { getMessageStudent, listMessages, type MessageFilter } from "@/features/communication/queries";
 import { requireRole } from "@/lib/auth";
 import { formatDate } from "@/lib/domain/dates";
-import { rolesFor } from "@/lib/rbac/permissions";
+import { sectionLabel } from "@/lib/domain/sections";
+import { can, rolesFor } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Communication" };
@@ -22,13 +30,27 @@ export default async function CommunicationPage(props: PageProps<"/communication
   const filter: MessageFilter = sp.filter === "unanswered" || sp.filter === "sent" ? sp.filter : "all";
   const messages = await listMessages(session, filter);
   const isParent = session.role === "parent";
+  const children = isParent ? (await listStudents(session, { sort: "name" })).rows.map((r) => ({ id: r.id, name: r.full_name })) : [];
+  const [groups, student] = isParent
+    ? [[], null]
+    : await Promise.all([listClassGroups(session), typeof sp.student === "string" ? getMessageStudent(session, sp.student) : null]);
+  const sections = groups.flatMap((g) => g.sections).map((s) => ({ id: s.section_id, name: sectionLabel(s.class_name, s.grade_level, s.section_name) }));
 
   return (
     <div className="space-y-4">
       <PageHeader
         title={isParent ? "Messages" : "Communication"}
-        description="Absence alerts are sent when attendance is saved. Writing and replying to messages arrive later."
+        description={isParent ? "Messages from the school, and yours to them." : "Messages to and from parents, in the app."}
       />
+      {isParent ? (
+        children.length ? <ParentComposer options={children} /> : null
+      ) : can(session.role, "communication:send") ? (
+        <StaffComposer
+          sections={sections}
+          student={student ? { id: student.id, name: `${student.first_name} ${student.last_name ?? ""}`.trim() } : null}
+          canMessageSchool={can(session.role, "classes:manage")}
+        />
+      ) : null}
       {!isParent ? (
         <FilterTabs
           base="/communication"
@@ -71,6 +93,14 @@ export default async function CommunicationPage(props: PageProps<"/communication
                     )}
                   </div>
                   <p className="mt-1 text-muted-foreground">{m.body}</p>
+                  {!isParent && inbound && !m.replied_at ? (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-primary">Reply</summary>
+                      <ActionForm action={replyToMessage} values={{ messageId: m.id }} success="Reply sent" submit="Send reply" className="mt-2 flex gap-2">
+                        <Input name="body" required maxLength={2000} aria-label="Your reply" />
+                      </ActionForm>
+                    </details>
+                  ) : null}
                 </div>
               </li>
             );

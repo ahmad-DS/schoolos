@@ -1,7 +1,7 @@
 import { ChevronRight, PartyPopper } from "lucide-react";
 import Link from "next/link";
 
-import { PrototypeButton } from "@/components/ui/prototype-button";
+import { Button } from "@/components/ui/button";
 import { ATTENDANCE_RULES } from "@/lib/domain/attendance";
 import { attentionItems, type DashboardSummary } from "@/lib/domain/pulse";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,9 @@ export function NeedsAttention({ summary }: { summary: DashboardSummary }) {
               </Link>
               {item.taskable ? (
                 <span className="hidden sm:inline-flex">
-                  <PrototypeButton available="in Phase 5 (Tasks)">Create task</PrototypeButton>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/tasks?title=${encodeURIComponent(`Follow up: ${item.title}`)}`}>Create task</Link>
+                  </Button>
                 </span>
               ) : null}
             </li>

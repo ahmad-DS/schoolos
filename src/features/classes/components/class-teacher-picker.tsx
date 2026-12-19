@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { selectClass } from "@/features/students/components/student-filters";
+import { selectClass } from "@/components/ui/native-select";
 
 import { assignClassTeacher } from "../actions";
 

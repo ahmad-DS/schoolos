@@ -1,6 +1,6 @@
-# SchoolOS Architecture (Phases 1–2)
+# SchoolOS Architecture
 
-SchoolOS is a multi-tenant School Operations OS for small and mid-sized private schools in India. Phase 1 laid the foundation: schema, tenancy, auth, RBAC, the design system, the app shell and demo data. Phase 2 adds the Dashboard, Students and the student profile, global search, Classes & Sections, and Student Import. Decisions live in [`docs/adr/`](adr/), and working rules in [`docs/guidelines/`](guidelines/).
+SchoolOS is a multi-tenant School Operations OS for small and mid-sized private schools in India. Phase 1 laid the foundation: schema, tenancy, auth, RBAC, the design system, the app shell and demo data. Phase 2 adds the Dashboard, Students and the student profile, global search, Classes & Sections, and Student Import. Phases 3 to 5 add attendance marking, absence alerts, messaging, tasks, reports, staff, settings, notifications and the activity log. Decisions live in [`docs/adr/`](adr/), and working rules in [`docs/guidelines/`](guidelines/).
 
 > **Spec status:** `SPEC.md` has not been provided. Items marked **(A)** are assumptions, listed in §9.
 
@@ -16,7 +16,7 @@ Browser ── Next.js 16 (App Router, React 19, Cache Components)
 Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth ── Storage (private bucket)
 ```
 
-- **Feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): each lives in `src/features/<name>/{components,actions.ts,queries.ts,schemas.ts}`. The current modules are auth, dashboard, students, search, classes, attendance, import, communication and tasks (the last two are read-only).
+- **Feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): each lives in `src/features/<name>/{components,actions.ts,queries.ts,schemas.ts}`. The current modules are auth, dashboard, students, search, classes, attendance, import, communication, tasks, reports, school and notifications.
 - **Business rules** live in `src/lib/domain` as pure TypeScript functions with unit tests: attendance rate, consecutive absences, risk, profile completeness, the school pulse and KPIs, and import validation. Components and SQL hold no thresholds.
 - **Cache Components on** ([ADR-0009](adr/0009-cache-components-and-session-reads.md)). Session reads call `connection()` and run inside `<Suspense>`. Tenant data is never cached ([caching.md](guidelines/caching.md)).
 
@@ -75,12 +75,15 @@ Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth �
 | `/students/import` (+ `/template`) | principal, admin | Five-step import wizard, template and 500-row sample |
 | `/classes`, `/classes/[sectionId]` | principal, admin, teacher (own sections) | Sections by class, today's %, class-teacher reassignment (admins) |
 | `/attendance`, `/attendance/[sectionId]` | principal, admin, teacher (own sections) | Daily register: mark all, submit, correct ([ADR-0013](adr/0013-attendance-register-saves.md)). Saving alerts parents of absent students in the app ([ADR-0014](adr/0014-absence-alerts.md)). Parents get a link to their children |
-| `/communication`, `/tasks` | staff (parents: own messages) | Read-only lists with `?filter=` (unanswered, overdue) |
-| `/reports`, `/staff`, `/settings`, `/notifications`, `/activity` | per permission map | Placeholders for later phases |
+| `/communication` | all (parents: own messages) | Send, reply and filter messages ([ADR-0015](adr/0015-messaging-and-reports.md)) |
+| `/tasks` | staff | Create, assign and complete tasks; teachers create their own |
+| `/reports` (+ `/export`) | principal, admin | Attendance by section for a date range; CSV exports |
+| `/staff`, `/settings`, `/activity` | principal, admin | Staff list (read-only), school details, audit log |
+| `/notifications` | all | The user's own alerts |
 
 ## 6. Components
 
-- **`components/ui`:** the shadcn/ui primitives, plus `Modal`, `Drawer` (bottom sheet on mobile), `ConfirmDialog`, `EmptyState`, `StatusBadge`, `StatCard`, `FilterTabs`, `PrototypeButton` (disabled with a tooltip), `PagePagination` and `UserAvatar`.
+- **`components/ui`:** the shadcn/ui primitives, plus `Modal`, `Drawer` (bottom sheet on mobile), `ConfirmDialog`, `EmptyState`, `StatusBadge`, `StatCard`, `FilterTabs`, `PagePagination` and `UserAvatar`.
 - **`components/layout`:** `AppShell`, `Sidebar`, `BottomNav` (four items plus "More"), `TopBar`, `GlobalSearch` (a combobox: `/` focuses it, arrow keys move, Enter opens, Esc closes), `PageHeader`.
 
 ## 7. Dependencies

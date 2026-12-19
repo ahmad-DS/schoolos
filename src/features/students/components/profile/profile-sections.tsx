@@ -2,7 +2,7 @@ import { ArrowDownLeft, ArrowUpRight, CircleAlert, CircleCheck, Clock, FileWarni
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PrototypeButton } from "@/components/ui/prototype-button";
+import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   ATTENDANCE_RULES,
@@ -78,7 +78,7 @@ const FORM_FIELD_FOR: Record<string, string[]> = {
 // ---------------------------------------------------------------------------
 // Overview
 // ---------------------------------------------------------------------------
-export function OverviewTab({ profile, editable, canManage }: { profile: StudentProfile; editable: EditableStudent; canManage: boolean }) {
+export function OverviewTab({ profile, editable, canManage, canMessage }: { profile: StudentProfile; editable: EditableStudent; canManage: boolean; canMessage: boolean }) {
   const c = completenessOf(profile);
   const w = window30(profile);
   const latest = profile.communication[0];
@@ -132,9 +132,13 @@ export function OverviewTab({ profile, editable, canManage }: { profile: Student
           </ul>
         ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <PrototypeButton available="in Phase 4 (Communication)">
-            <Phone aria-hidden /> Contact parent
-          </PrototypeButton>
+          {canMessage ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/communication?student=${profile.student.id}`}>
+                <Phone aria-hidden /> Contact parent
+              </Link>
+            </Button>
+          ) : null}
           <Link href={`/students/${profile.student.id}?tab=attendance`} className="text-sm text-primary hover:underline">
             View attendance
           </Link>
@@ -308,7 +312,6 @@ export function AttendanceTab({ profile }: { profile: StudentProfile }) {
             </tbody>
           </table>
         )}
-        <p className="mt-3 text-xs text-muted-foreground">Read-only. Attendance is marked in Phase 3.</p>
       </Card>
     </div>
   );
@@ -361,7 +364,6 @@ export function CommunicationTab({ profile }: { profile: StudentProfile }) {
           ))}
         </ol>
       )}
-      <p className="mt-4 text-xs text-muted-foreground">Read-only. Sending messages arrives in Phase 4.</p>
     </Card>
   );
 }

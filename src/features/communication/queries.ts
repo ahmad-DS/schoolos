@@ -37,3 +37,11 @@ export async function listAbsenceAlerts(session: Session, since: string) {
   if (error) throw new Error(`Couldn't load absence alerts: ${error.message}`);
   return data ?? [];
 }
+
+/** The student a new message is about, if the caller may see them (RLS). */
+export async function getMessageStudent(session: Session, studentId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(studentId)) return null;
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.from("students").select("id, first_name, last_name").eq("school_id", session.schoolId).eq("id", studentId).maybeSingle();
+  return data;
+}

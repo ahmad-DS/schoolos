@@ -2,14 +2,19 @@ import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ActionButton, ActionForm } from "@/components/forms/action-form";
+
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { listTasks, type TaskFilter } from "@/features/tasks/queries";
+import { createTask, setTaskStatus } from "@/features/tasks/actions";
+import { selectClass } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { listAssignees, listTasks, type TaskFilter } from "@/features/tasks/queries";
 import { requireRole } from "@/lib/auth";
 import { formatDate } from "@/lib/domain/dates";
-import { rolesFor } from "@/lib/rbac/permissions";
+import { can, rolesFor } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tasks" };
@@ -23,10 +28,50 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
   const filter: TaskFilter = sp.filter === "overdue" || sp.filter === "done" ? sp.filter : "open";
   const highlight = typeof sp.task === "string" ? sp.task : null;
   const { today, tasks } = await listTasks(session, filter);
+  const assignees = can(session.role, "classes:manage") ? await listAssignees(session) : [];
+  const suggested = typeof sp.title === "string" ? sp.title.slice(0, 160) : "";
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Tasks" description="Read-only in this prototype. Creating and updating tasks arrives in Phase 5." />
+      <PageHeader title="Tasks" description="Follow-ups for you and your staff." />
+      <details className="rounded-lg border bg-card p-4" open={!!suggested}>
+        <summary className="cursor-pointer text-sm font-semibold">New task</summary>
+        <ActionForm key={suggested} action={createTask} success="Task created" submit="Create task" className="mt-3 space-y-3">
+          <label className="block space-y-1 text-sm">
+            <span>Title</span>
+            <Input name="title" required maxLength={160} defaultValue={suggested} />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span>Details (optional)</span>
+            <Input name="description" maxLength={1000} />
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <label className="space-y-1 text-sm">
+              <span className="block">Priority</span>
+              <select name="priority" defaultValue="medium" className={selectClass}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="block">Due date</span>
+              <input type="date" name="dueOn" min={today} className={selectClass} />
+            </label>
+            {assignees.length ? (
+              <label className="space-y-1 text-sm">
+                <span className="block">Assign to</span>
+                <select name="assigneeId" defaultValue={session.user.id} className={selectClass}>
+                  {assignees.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+        </ActionForm>
+      </details>
       <FilterTabs
         base="/tasks"
         active={filter}
@@ -64,6 +109,16 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
                       {formatDate(t.due_on)}
                     </span>
                   ) : null}
+                  {t.status === "todo" || t.status === "in_progress" ? (
+                    <>
+                      {t.status === "todo" ? (
+                        <ActionButton action={setTaskStatus} input={{ id: t.id, status: "in_progress" }} success="Task started">Start</ActionButton>
+                      ) : null}
+                      <ActionButton action={setTaskStatus} input={{ id: t.id, status: "done" }} success="Task completed">Done</ActionButton>
+                    </>
+                  ) : (
+                    <ActionButton action={setTaskStatus} input={{ id: t.id, status: "todo" }} success="Task reopened">Reopen</ActionButton>
+                  )}
                 </div>
               </li>
             );

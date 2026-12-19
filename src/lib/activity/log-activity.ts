@@ -16,6 +16,11 @@ export type ActivityAction =
   | "student.imported"
   | "attendance.submitted"
   | "attendance.updated"
+  | "message.sent"
+  | "message.replied"
+  | "task.created"
+  | "task.updated"
+  | "school.updated"
   | "section.class_teacher_changed";
 
 export type ActivityInput = {

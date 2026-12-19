@@ -5,14 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 
 import { filtersToQuery, type DirectoryFilters } from "../schemas";
 
 type Option = { value: string; label: string };
-
-export const selectClass =
-  "h-9 rounded-md border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50";
 
 /** URL-driven filters: every change updates the query string, so views are shareable. */
 export function StudentFilters({
