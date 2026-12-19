@@ -53,7 +53,7 @@ async function signIn(email: string, pw: string): Promise<Client> {
   return client;
 }
 
-async function makeTenant(label: "a" | "b") {
+async function makeTenant(label: "a" | "b" | "t") {
   const schoolId = crypto.randomUUID();
   const email = `rls-${label}-${run}@rls-test.invalid`;
   const must = <T>(r: { data: T; error: { message: string } | null }, what: string): T => {
@@ -191,6 +191,73 @@ async function crossTenant() {
   }
 }
 
+async function teacherDates() {
+  console.log("Teacher attendance dates");
+  const t = await makeTenant("t");
+  const email = `rls-teacher-${run}@rls-test.invalid`;
+  let teacherId: string | undefined;
+  try {
+    const { data: user, error } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      app_metadata: { active_school_id: t.schoolId },
+    });
+    if (error || !user.user) throw new Error(`teacher user: ${error?.message}`);
+    teacherId = user.user.id;
+    const staffId = crypto.randomUUID();
+    const setup = [
+      await admin.from("school_memberships").insert({ school_id: t.schoolId, user_id: teacherId, role: "teacher" }),
+      await admin.from("staff").insert({ id: staffId, school_id: t.schoolId, user_id: teacherId, employee_code: "RLS-T", full_name: "RLS Teacher" }),
+      await admin.from("sections").update({ class_teacher_id: staffId }).eq("id", t.sectionId),
+    ];
+    for (const r of setup) assert.equal(r.error, null, r.error?.message);
+
+    const teacher = await signIn(email, password);
+    // Throwaway schools use the default time zone.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    const register = (date: string) => ({ school_id: t.schoolId, section_id: t.sectionId, date });
+    const pastRecord = async () =>
+      (await admin.from("attendance_records").select("status").eq("attendance_id", t.attendanceId).single()).data?.status;
+
+    await check("Teacher cannot create a register for another day", async () => {
+      for (const date of ["2026-11-03", "2099-01-01"]) {
+        const { error } = await teacher.from("attendance").insert(register(date));
+        assert.equal(error?.code, "42501", `insert for ${date}: ${error?.message ?? "succeeded"}`);
+      }
+    });
+    await check("Teacher cannot change a past register or its marks", async () => {
+      await teacher.from("attendance").update({ notes: "late edit" }).eq("id", t.attendanceId);
+      await teacher.from("attendance").update({ date: today }).eq("id", t.attendanceId);
+      await teacher.from("attendance_records").update({ status: "absent" }).eq("attendance_id", t.attendanceId);
+      const { data } = await admin.from("attendance").select("date, notes").eq("id", t.attendanceId).single();
+      assert.deepEqual(data, { date: "2026-11-02", notes: null });
+      assert.equal(await pastRecord(), "present");
+    });
+    await check("Teacher can take and correct today's register", async () => {
+      const created = await teacher.from("attendance").insert(register(today)).select("id").single();
+      assert.equal(created.error, null, created.error?.message);
+      const inserted = await teacher
+        .from("attendance_records")
+        .insert({ school_id: t.schoolId, attendance_id: created.data!.id, section_id: t.sectionId, student_id: t.studentId, status: "present" });
+      assert.equal(inserted.error, null, inserted.error?.message);
+      const updated = await teacher.from("attendance_records").update({ status: "late" }).eq("attendance_id", created.data!.id).select("id");
+      assert.equal(updated.data?.length, 1, updated.error?.message ?? "no row updated");
+      const moved = await teacher.from("attendance").update({ date: "2026-11-04" }).eq("id", created.data!.id);
+      assert.equal(moved.error?.code, "42501", moved.error?.message ?? "today's register was moved");
+    });
+    await check("Admin can still correct a past register", async () => {
+      const office = await signIn(t.email, password);
+      const { data, error } = await office.from("attendance_records").update({ status: "leave" }).eq("attendance_id", t.attendanceId).select("id");
+      assert.equal(data?.length, 1, error?.message ?? "no row updated");
+    });
+  } finally {
+    await admin.from("schools").delete().eq("id", t.schoolId);
+    await admin.auth.admin.deleteUser(t.userId);
+    if (teacherId) await admin.auth.admin.deleteUser(teacherId);
+  }
+}
+
 async function roleScope() {
   console.log("Role scope (demo data)");
   if (!demoPassword) {
@@ -301,6 +368,7 @@ async function roleScope() {
 async function main() {
   console.log(`RLS test against ${url}`);
   await crossTenant();
+  await teacherDates();
   await roleScope();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

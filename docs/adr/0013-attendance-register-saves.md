@@ -13,6 +13,6 @@ ADR-0007 left the conflict policy open. Two people (a class teacher and a subjec
 - Record ids are generated on the server for now. The offline outbox will supply them from the client, as ADR-0007 describes.
 
 ## Consequences
-- The date rule is enforced in the server action only. RLS still lets a teacher write any date for their own sections through the API.
+- RLS also limits teachers to today, in the school's time zone, so the API can't bypass it. The 30-day window for principal and admin is enforced in the server action only.
 - The save is not one transaction: a failure can leave a draft, or a correction without its audit entry. Saving again completes it.
 - An offline outbox will need its own answer for stale saves.
