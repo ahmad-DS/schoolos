@@ -17,10 +17,16 @@ async function cleanup() {
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: imported } = await db.from("students").select("id").like("admission_no", "IMP%");
   const ids = (imported ?? []).map((s) => s.id);
-  const { data: links } = ids.length ? await db.from("student_parents").select("parent_id").in("student_id", ids) : { data: [] };
-  for (let i = 0; i < ids.length; i += 200) await db.from("students").delete().in("id", ids.slice(i, i + 200));
-  const parentIds = (links ?? []).map((l) => l.parent_id);
-  for (let i = 0; i < parentIds.length; i += 200) await db.from("parents").delete().in("id", parentIds.slice(i, i + 200));
+  // Query and delete in chunks: hundreds of ids don't fit in one request URL.
+  const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => list.slice(i * 100, i * 100 + 100));
+  const parentIds: string[] = [];
+  for (const chunk of chunks(ids)) {
+    const { data: links, error } = await db.from("student_parents").select("parent_id").in("student_id", chunk);
+    expect(error).toBeNull();
+    parentIds.push(...(links ?? []).map((l) => l.parent_id));
+  }
+  for (const chunk of chunks(ids)) expect((await db.from("students").delete().in("id", chunk)).error).toBeNull();
+  for (const chunk of chunks([...new Set(parentIds)])) expect((await db.from("parents").delete().in("id", chunk)).error).toBeNull();
   await db.from("student_imports").delete().like("file_name", "sample-student-import%");
 }
 
