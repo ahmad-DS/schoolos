@@ -40,9 +40,9 @@ test("every office page loads without sideways scrolling", async ({ page }) => {
 test("reports export CSV, and settings save", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "writes data: run once");
   await demoLogin(page, "Admin");
-  await page.goto("/reports?from=2026-11-01&to=2026-11-11");
+  await page.goto("/reports"); // the last 30 days
   await expect(page.getByRole("table")).toBeVisible();
-  const attendance = await page.request.get("/reports/export?type=attendance&from=2026-11-01&to=2026-11-11");
+  const attendance = await page.request.get("/reports/export?type=attendance");
   expect(await attendance.text()).toContain("Attendance %");
   const students = await page.request.get("/reports/export?type=students");
   expect((await students.text()).split("\n").length).toBeGreaterThan(400);
