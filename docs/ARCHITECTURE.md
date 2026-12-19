@@ -74,7 +74,7 @@ Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth �
 | `/students/[id]` | all (scoped) | Profile with tabs (`?tab=`): overview, personal, parents, attendance, communication, documents, activity (admins only) |
 | `/students/import` (+ `/template`) | principal, admin | Five-step import wizard, template and 500-row sample |
 | `/classes`, `/classes/[sectionId]` | principal, admin, teacher (own sections) | Sections by class, today's %, class-teacher reassignment (admins) |
-| `/attendance`, `/attendance/[sectionId]` | principal, admin, teacher (own sections) | Daily register: mark all, submit, correct ([ADR-0013](adr/0013-attendance-register-saves.md)). Parents get a link to their children |
+| `/attendance`, `/attendance/[sectionId]` | principal, admin, teacher (own sections) | Daily register: mark all, submit, correct ([ADR-0013](adr/0013-attendance-register-saves.md)). Saving alerts parents of absent students in the app ([ADR-0014](adr/0014-absence-alerts.md)). Parents get a link to their children |
 | `/communication`, `/tasks` | staff (parents: own messages) | Read-only lists with `?filter=` (unanswered, overdue) |
 | `/reports`, `/staff`, `/settings`, `/notifications`, `/activity` | per permission map | Placeholders for later phases |
 

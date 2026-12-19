@@ -22,3 +22,18 @@ export async function listMessages(session: Session, filter: MessageFilter) {
   if (error) throw new Error(`Couldn't load messages: ${error.message}`);
   return data ?? [];
 }
+
+/** Recent absence alerts and corrections for the signed-in parent (RLS limits them). */
+export async function listAbsenceAlerts(session: Session, since: string) {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, subject, body, sent_at")
+    .eq("school_id", session.schoolId)
+    .not("audience->>alertDate", "is", null)
+    .gte("audience->>alertDate", since)
+    .order("sent_at", { ascending: false })
+    .limit(10);
+  if (error) throw new Error(`Couldn't load absence alerts: ${error.message}`);
+  return data ?? [];
+}

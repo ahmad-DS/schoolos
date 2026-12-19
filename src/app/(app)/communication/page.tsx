@@ -27,7 +27,7 @@ export default async function CommunicationPage(props: PageProps<"/communication
     <div className="space-y-4">
       <PageHeader
         title={isParent ? "Messages" : "Communication"}
-        description="Read-only in this prototype. Sending messages and replying arrive in Phase 4."
+        description="Absence alerts are sent when attendance is saved. Writing and replying to messages arrive later."
       />
       {!isParent ? (
         <FilterTabs

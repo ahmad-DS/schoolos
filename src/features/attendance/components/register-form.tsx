@@ -20,17 +20,19 @@ const CHECKED: Record<AttendanceStatus, string> = {
   leave: "has-checked:border-primary has-checked:text-primary",
 };
 
-export function RegisterForm({ sectionId, date, register }: { sectionId: string; date: string; register: Register }) {
+export function RegisterForm({ sectionId, date, isToday, register }: { sectionId: string; date: string; isToday: boolean; register: Register }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Unmarked students start as present: teachers only touch the exceptions.
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>(() =>
     Object.fromEntries(register.students.map((s) => [s.id, s.status ?? "present"])),
   );
+  // Lets the user save again, unchanged, to resend alerts that failed.
+  const [resend, setResend] = useState(false);
   // A refresh can add students the marks don't know about yet.
   const statusOf = (s: Register["students"][number]) => marks[s.id] ?? s.status ?? "present";
   const counts = countAttendance(register.students.map((s) => ({ date, status: statusOf(s) })));
-  const dirty = !register.submitted || register.students.some((s) => statusOf(s) !== s.status);
+  const dirty = resend || !register.submitted || register.students.some((s) => statusOf(s) !== s.status);
 
   return (
     <form
@@ -49,7 +51,14 @@ export function RegisterForm({ sectionId, date, register }: { sectionId: string;
               if (r.fieldErrors?._refresh) router.refresh();
               return void toast.error(r.error);
             }
-            toast.success(register.submitted ? "Attendance updated" : "Attendance submitted");
+            const { notified, unreachable, failed } = r.data.alerts;
+            const description = [
+              notified ? `Parents of ${notified} ${notified === 1 ? "student" : "students"} alerted.` : "",
+              unreachable ? `${unreachable} ${unreachable === 1 ? "student has" : "students have"} no parent on the app: please call.` : "",
+            ].filter(Boolean).join(" ");
+            toast.success(register.submitted ? "Attendance updated" : "Attendance submitted", { description: description || undefined });
+            if (failed) toast.error("Attendance is saved, but parent alerts couldn't be sent. Save again to retry.");
+            setResend(failed);
             router.refresh();
           } catch {
             // The request never reached the server; the marks stay on screen.
@@ -90,6 +99,8 @@ export function RegisterForm({ sectionId, date, register }: { sectionId: string;
           </li>
         ))}
       </ul>
+
+      {isToday ? <p className="text-xs text-muted-foreground">Parents of absent students are alerted in the app when you save.</p> : null}
 
       <div className="sticky bottom-20 z-10 flex items-center justify-between gap-3 rounded-lg border bg-card p-3 shadow-md lg:bottom-4">
         <p className="text-sm tabular-nums" aria-live="polite">

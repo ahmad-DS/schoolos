@@ -56,7 +56,7 @@ export default async function RegisterPage(props: PageProps<"/attendance/[sectio
       {register.students.length === 0 ? (
         <EmptyState icon={UsersRound} title="No students in this section" description="Students appear here once they are added or imported." />
       ) : canEditRegister(session.role, date, today) ? (
-        <RegisterForm key={`${sectionId}-${date}`} sectionId={sectionId} date={date} register={register} />
+        <RegisterForm key={`${sectionId}-${date}`} sectionId={sectionId} date={date} isToday={date === today} register={register} />
       ) : (
         <EmptyState icon={UsersRound} title="This register is closed" description="Ask your school admin to make a correction." />
       )}

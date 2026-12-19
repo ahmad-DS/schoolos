@@ -12,6 +12,7 @@ import { todayInTimeZone } from "@/lib/domain/dates";
 import { canEditRegister, matchesRoster } from "@/lib/domain/register";
 import { rolesFor } from "@/lib/rbac/permissions";
 
+import { sendAbsenceAlerts } from "./alerts";
 import { registerSchema } from "./schemas";
 
 const LABEL = "save attendance";
@@ -20,7 +21,7 @@ const STALE = "Someone else saved this register while you were marking it. Reloa
 /**
  * Save and submit one section's register. A new register stays a draft until
  * its records are written, so a failed save is never reported as submitted and
- * can simply be retried. Audited.
+ * can simply be retried. Then alerts parents of absent students. Audited.
  */
 export const submitRegister = createAction({
   label: LABEL,
@@ -104,14 +105,16 @@ export const submitRegister = createAction({
       if (error) return failWrite(error);
     }
 
+    const alerts = await sendAbsenceAlerts(supabase, session, { date, isToday: date === today, entries });
+
     const absent = entries.filter((e) => e.status === "absent").length;
     await logActivity(supabase, session, {
       action: wasSubmitted ? "attendance.updated" : "attendance.submitted",
       entityType: "attendance",
       entityId: registerId,
-      metadata: { date, section_id: sectionId, students: entries.length, absent, changed: changed.length },
+      metadata: { date, section_id: sectionId, students: entries.length, absent, changed: changed.length, notified: alerts.notified },
     });
     await track(supabase, session, "attendance_submitted", { role: session.role, students: entries.length, absent, edit: wasSubmitted });
-    return ok({ absent, changed: changed.length });
+    return ok({ absent, changed: changed.length, alerts });
   },
 });

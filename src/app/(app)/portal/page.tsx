@@ -6,9 +6,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { RiskBadge } from "@/features/students/components/risk-badge";
+import { listAbsenceAlerts } from "@/features/communication/queries";
 import { listStudents } from "@/features/students/queries";
 import { requireRole } from "@/lib/auth";
-import { formatLongDate, greeting, todayInTimeZone } from "@/lib/domain/dates";
+import { addDays, formatLongDate, greeting, todayInTimeZone } from "@/lib/domain/dates";
 import { completenessFromMissingCount } from "@/lib/domain/profile-completeness";
 import { sectionLabel } from "@/lib/domain/sections";
 import { rolesFor } from "@/lib/rbac/permissions";
@@ -20,9 +21,23 @@ export default async function ParentPortalPage() {
   const session = await requireRole(...rolesFor("portal:view"));
   const { rows } = await listStudents(session, { sort: "name" });
   const today = todayInTimeZone(session.school.timezone);
+  const alerts = await listAbsenceAlerts(session, addDays(today, -6));
   return (
     <div className="space-y-4">
       <PageHeader title={`${greeting(session.school.timezone)}, ${session.user.fullName.split(" ")[0]}`} description={`${formatLongDate(today)} · ${session.school.name}`} />
+      {alerts.length ? (
+        <section aria-labelledby="alerts-heading" className="rounded-lg border bg-card">
+          <h2 id="alerts-heading" className="border-b px-4 py-2.5 text-sm font-semibold">Absence alerts, last 7 days</h2>
+          <ul className="divide-y">
+            {alerts.map((a) => (
+              <li key={a.id} className="px-4 py-3 text-sm">
+                <p className="font-medium">{a.subject}</p>
+                <p className="mt-0.5 text-muted-foreground">{a.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {rows.length === 0 ? (
         <EmptyState icon={UsersRound} title="No children linked to your account" description="Ask the school office to link your child to your account." />
       ) : (
