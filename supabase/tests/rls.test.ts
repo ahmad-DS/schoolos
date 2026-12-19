@@ -196,6 +196,7 @@ async function teacherDates() {
   const t = await makeTenant("t");
   const email = `rls-teacher-${run}@rls-test.invalid`;
   let teacherId: string | undefined;
+  let parentUserId: string | undefined;
   try {
     const { data: user, error } = await admin.auth.admin.createUser({
       email,
@@ -246,6 +247,56 @@ async function teacherDates() {
       const moved = await teacher.from("attendance").update({ date: "2026-11-04" }).eq("id", created.data!.id);
       assert.equal(moved.error?.code, "42501", moved.error?.message ?? "today's register was moved");
     });
+    // Messaging: one parent for the teacher's student, one for a student in another section.
+    const classId = (await admin.from("sections").select("class_id").eq("id", t.sectionId).single()).data!.class_id;
+    const otherSection = crypto.randomUUID();
+    const otherStudent = crypto.randomUUID();
+    const parentId = crypto.randomUUID();
+    const otherParentId = crypto.randomUUID();
+    const parentEmail = `rls-parent-${run}@rls-test.invalid`;
+    const { data: parentUser } = await admin.auth.admin.createUser({ email: parentEmail, password, email_confirm: true, app_metadata: { active_school_id: t.schoolId } });
+    parentUserId = parentUser.user!.id;
+    const more = [
+      await admin.from("school_memberships").insert({ school_id: t.schoolId, user_id: parentUserId, role: "parent" }),
+      await admin.from("sections").insert({ id: otherSection, school_id: t.schoolId, class_id: classId, name: "B" }),
+      await admin.from("students").insert({ id: otherStudent, school_id: t.schoolId, admission_no: "RLS-other", first_name: "Other", section_id: otherSection }),
+      await admin.from("parents").insert({ id: parentId, school_id: t.schoolId, user_id: parentUserId, full_name: "Own parent" }),
+      await admin.from("parents").insert({ id: otherParentId, school_id: t.schoolId, full_name: "Other parent" }),
+      await admin.from("student_parents").insert({ school_id: t.schoolId, student_id: t.studentId, parent_id: parentId, relation: "mother" }),
+      await admin.from("student_parents").insert({ school_id: t.schoolId, student_id: otherStudent, parent_id: otherParentId, relation: "mother" }),
+    ];
+    for (const r of more) assert.equal(r.error, null, r.error?.message);
+    const parent = await signIn(parentEmail, password);
+    const send = (client: Client, audience: string, target: string | null) =>
+      client.rpc("send_message", { p_audience: audience, p_target: target!, p_subject: "Hi", p_body: "Hello" });
+
+    await check("Teacher can message only their own sections' parents", async () => {
+      assert.equal((await send(teacher, "section", t.sectionId)).data, 1);
+      for (const [audience, target] of [["school", null], ["section", otherSection], ["student", otherStudent]] as const) {
+        assert.equal((await send(teacher, audience, target)).error?.code, "42501", `${audience} was allowed`);
+      }
+      const message = await teacher.from("messages").insert({ school_id: t.schoolId, body: "x", created_by: teacherId! }).select("id").single();
+      const direct = await teacher.from("message_recipients").insert({ school_id: t.schoolId, message_id: message.data!.id, parent_id: otherParentId, student_id: otherStudent });
+      assert.equal(direct.error?.code, "42501", "direct recipient insert was allowed");
+    });
+    await check("Parent can write only about their own child, and can't broadcast", async () => {
+      assert.ok((await send(parent, "school", null)).error, "parent broadcast succeeded");
+      const other = await parent.rpc("send_parent_message", { p_student: otherStudent, p_body: "x" });
+      assert.equal(other.error?.code, "42501");
+      const own = await parent.rpc("send_parent_message", { p_student: t.studentId, p_body: "Question" });
+      assert.equal(own.error, null, own.error?.message);
+      assert.ok((await parent.rpc("reply_to_message", { p_message: own.data!, p_body: "x" })).error, "parent replied as staff");
+      const reply = await teacher.rpc("reply_to_message", { p_message: own.data!, p_body: "Answer" });
+      assert.equal(reply.error, null, reply.error?.message);
+      const seen = await parent.from("messages").select("id").eq("id", reply.data!);
+      assert.equal(seen.data?.length, 1, "parent can't read the reply");
+    });
+    await check("attendance_report() is limited by role", async () => {
+      const report = async (client: Client) => (await client.rpc("attendance_report", { p_from: "2026-11-01", p_to: today })).data?.map((r) => r.student_id);
+      assert.deepEqual(new Set(await report(parent)), new Set([t.studentId]));
+      assert.deepEqual(new Set(await report(teacher)), new Set([t.studentId]));
+    });
+
     await check("Admin can still correct a past register", async () => {
       const office = await signIn(t.email, password);
       const { data, error } = await office.from("attendance_records").update({ status: "leave" }).eq("attendance_id", t.attendanceId).select("id");
@@ -255,6 +306,7 @@ async function teacherDates() {
     await admin.from("schools").delete().eq("id", t.schoolId);
     await admin.auth.admin.deleteUser(t.userId);
     if (teacherId) await admin.auth.admin.deleteUser(teacherId);
+    if (parentUserId) await admin.auth.admin.deleteUser(parentUserId);
   }
 }
 

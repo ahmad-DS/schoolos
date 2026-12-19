@@ -2,7 +2,11 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: '14.18'
+  }
   "public": {
           Tables: {
             "academic_sessions": {
@@ -755,7 +759,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "dashboard_summary":
+            "attendance_report":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "absent": number,"admission_no": string,"full_name": string,"late": number,"marked": number,"on_leave": number,"present": number,"section_id": string,"student_id": string
+            }[]
+                           },
+"dashboard_summary":
 { Args: { "p_date": string,"p_low_rate": number,"p_streak_threshold": number }; Returns: Json
                            },
 "global_search":
@@ -766,10 +775,19 @@ isOneToOne: false
 "import_students":
 { Args: { "p_errors": Json,"p_file_name": string,"p_file_type": string,"p_rows": Json,"p_total_rows": number }; Returns: Json
                            },
+"reply_to_message":
+{ Args: { "p_body": string,"p_message": string }; Returns: string
+                           },
 "section_overview":
 { Args: { "p_date": string }; Returns: {
               "absent": number,"attendance_rate": number,"class_id": string,"class_name": string,"class_order": number,"class_teacher_id": string,"class_teacher_name": string,"grade_level": number,"late": number,"marked": number,"on_leave": number,"present": number,"room": string,"section_id": string,"section_name": string,"student_count": number,"submitted": boolean
             }[]
+                           },
+"send_message":
+{ Args: { "p_audience": string,"p_body": string,"p_subject": string,"p_target": string }; Returns: number
+                           },
+"send_parent_message":
+{ Args: { "p_body": string,"p_student": string }; Returns: string
                            },
 "student_directory":
 { Args: { "p_today": string }; Returns: {
