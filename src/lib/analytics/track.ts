@@ -10,6 +10,7 @@ import type { ServerSupabase } from "@/lib/supabase/server";
 export type AnalyticsEvents = {
   login_succeeded: { role: string; method: "password" | "demo" };
   logout: { role: string };
+  attendance_submitted: { role: string; students: number; absent: number; edit: boolean };
   student_view: { role: string; tab: string };
   student_search: { role: string; source: "global" | "directory"; terms: number; results: number };
   student_import: { stage: "parsed" | "validated" | "imported"; rows: number; ready?: number; errors?: number; file_type: string };

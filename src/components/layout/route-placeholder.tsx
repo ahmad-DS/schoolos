@@ -12,11 +12,6 @@ import { PageHeader } from "./page-header";
 type Copy = { description: string; upcoming: string; byRole?: Partial<Record<Role, string>> };
 
 const COPY: Record<string, Copy> = {
-  attendance: {
-    description: "Daily attendance by section.",
-    upcoming: "Mark attendance in a few taps, even offline, and spot absence patterns early.",
-    byRole: { parent: "Your children's attendance history will appear here." },
-  },
   reports: { description: "Attendance and records reports.", upcoming: "Exportable reports (CSV / Excel) arrive here." },
   staff: { description: "Teachers and office staff.", upcoming: "Staff directory and section assignments." },
   settings: { description: "School profile and preferences.", upcoming: "School details, academic sessions and templates." },

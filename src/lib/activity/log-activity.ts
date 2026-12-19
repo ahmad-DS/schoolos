@@ -14,6 +14,8 @@ export type ActivityAction =
   | "student.document_uploaded"
   | "student.document_removed"
   | "student.imported"
+  | "attendance.submitted"
+  | "attendance.updated"
   | "section.class_teacher_changed";
 
 export type ActivityInput = {

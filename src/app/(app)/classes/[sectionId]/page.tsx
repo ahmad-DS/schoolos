@@ -2,6 +2,7 @@ import { ChevronLeft, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -33,11 +34,18 @@ export default async function SectionPage(props: PageProps<"/classes/[sectionId]
       <Link href="/classes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ChevronLeft className="size-4" aria-hidden /> {session.role === "teacher" ? "My sections" : "Classes"}
       </Link>
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{label}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {section.student_count} students{section.room ? ` · Room ${section.room}` : ""}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">{label}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {section.student_count} students{section.room ? ` · Room ${section.room}` : ""}
+          </p>
+        </div>
+        {can(session.role, "attendance:mark") ? (
+          <Button asChild size="lg">
+            <Link href={`/attendance/${section.section_id}`}>{section.submitted ? "Edit attendance" : "Take attendance"}</Link>
+          </Button>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -77,7 +85,6 @@ export default async function SectionPage(props: PageProps<"/classes/[sectionId]
             ))}
           </div>
         ) : null}
-        {!section.submitted ? <p className="mt-3 text-xs text-muted-foreground">Attendance marking arrives in Phase 3.</p> : null}
       </section>
 
       <section aria-labelledby="students-heading" className="space-y-2">

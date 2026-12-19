@@ -16,3 +16,4 @@ We record every decision that is hard to reverse or that shapes how code gets wr
 | [0010](0010-sql-read-functions.md) | Security-invoker SQL read functions; thresholds passed from the domain | Accepted |
 | [0011](0011-student-files-storage.md) | Private Storage bucket for student photos and documents | Accepted |
 | [0012](0012-import-pipeline.md) | Import: server parsing, two-pass validation, one transaction | Accepted |
+| [0013](0013-attendance-register-saves.md) | Attendance saves: no silent overwrite, draft until complete | Accepted |

@@ -16,7 +16,7 @@ Browser ── Next.js 16 (App Router, React 19, Cache Components)
 Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth ── Storage (private bucket)
 ```
 
-- **Feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): each lives in `src/features/<name>/{components,actions.ts,queries.ts,schemas.ts}`. The current modules are auth, dashboard, students, search, classes, import, communication and tasks (the last two are read-only).
+- **Feature modules** ([ADR-0001](adr/0001-single-app-feature-modules.md)): each lives in `src/features/<name>/{components,actions.ts,queries.ts,schemas.ts}`. The current modules are auth, dashboard, students, search, classes, attendance, import, communication and tasks (the last two are read-only).
 - **Business rules** live in `src/lib/domain` as pure TypeScript functions with unit tests: attendance rate, consecutive absences, risk, profile completeness, the school pulse and KPIs, and import validation. Components and SQL hold no thresholds.
 - **Cache Components on** ([ADR-0009](adr/0009-cache-components-and-session-reads.md)). Session reads call `connection()` and run inside `<Suspense>`. Tenant data is never cached ([caching.md](guidelines/caching.md)).
 
@@ -60,8 +60,8 @@ Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth �
 
 - **Login.** The server action signs in, then `logActivity('auth.login')` and `track('login_succeeded')` run. The user is then redirected to `homeFor(role)`: `/dashboard` for principal and admin, `/classes` for teachers, `/portal` for parents.
 - **Reads.** Each page calls `requireRole(...rolesFor(permission))`, then a `queries.ts` function (RLS plus scope), then renders on the server. List filters live in the URL query string.
-- **Writes.** Every write goes through `createAction({ label, roles, schema, handler })`, which authorises, then validates with Zod, then runs the handler. Database errors map to specific messages (`lib/actions/db-errors.ts`). Student edits, photo and document changes, class-teacher changes and imports write to `activity_logs`.
-- **Analytics.** The events are `login_succeeded`, `logout`, `student_view`, `student_search` and `student_import` (parsed, validated, imported). Properties never include personal data.
+- **Writes.** Every write goes through `createAction({ label, roles, schema, handler })`, which authorises, then validates with Zod, then runs the handler. Database errors map to specific messages (`lib/actions/db-errors.ts`). Student edits, photo and document changes, class-teacher changes, attendance registers and imports write to `activity_logs`.
+- **Analytics.** The events are `login_succeeded`, `logout`, `student_view`, `student_search`, `attendance_submitted` and `student_import` (parsed, validated, imported). Properties never include personal data.
 
 ## 5. Route map
 
@@ -74,8 +74,9 @@ Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth �
 | `/students/[id]` | all (scoped) | Profile with tabs (`?tab=`): overview, personal, parents, attendance, communication, documents, activity (admins only) |
 | `/students/import` (+ `/template`) | principal, admin | Five-step import wizard, template and 500-row sample |
 | `/classes`, `/classes/[sectionId]` | principal, admin, teacher (own sections) | Sections by class, today's %, class-teacher reassignment (admins) |
+| `/attendance`, `/attendance/[sectionId]` | principal, admin, teacher (own sections) | Daily register: mark all, submit, correct ([ADR-0013](adr/0013-attendance-register-saves.md)). Parents get a link to their children |
 | `/communication`, `/tasks` | staff (parents: own messages) | Read-only lists with `?filter=` (unanswered, overdue) |
-| `/attendance`, `/reports`, `/staff`, `/settings`, `/notifications`, `/activity` | per permission map | Placeholders for later phases |
+| `/reports`, `/staff`, `/settings`, `/notifications`, `/activity` | per permission map | Placeholders for later phases |
 
 ## 6. Components
 
