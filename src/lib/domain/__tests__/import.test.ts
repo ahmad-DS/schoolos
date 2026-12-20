@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { mappingProblems, suggestMapping, applyMapping } from "../import/mapping";
-import { normalizeClass, normalizeDob, normalizeIndianMobile } from "../import/normalize";
+import { normalizeBloodGroup, normalizeClass, normalizeDob, normalizeIndianMobile, normalizeRollNo } from "../import/normalize";
 import { summarizeImport, validateImportRows, type ValidationContext } from "../import/validate";
 
 const ctx: ValidationContext = {
@@ -46,6 +46,17 @@ describe("normalizers", () => {
     expect(normalizeDob("01/01/2030", "2026-11-10")).toBeNull();
     expect(normalizeDob("01/01/1990", "2026-11-10")).toBeNull();
     expect(normalizeDob("next tuesday", "2026-11-10")).toBeNull();
+  });
+});
+
+describe("optional value normalizers", () => {
+  it("understands common ways to write a blood group", () => {
+    expect(["b+", "B positive", "AB +ve", "o neg", "A-ve"].map(normalizeBloodGroup)).toEqual(["B+", "B+", "AB+", "O-", "A-"]);
+    expect(["C+", "B", "unknown"].map(normalizeBloodGroup)).toEqual([null, null, null]);
+  });
+  it("accepts roll numbers from 1 to 999 only", () => {
+    expect(["1", " 42 ", "999"].map(normalizeRollNo)).toEqual([1, 42, 999]);
+    expect(["0", "1000", "12A", "-3"].map(normalizeRollNo)).toEqual([null, null, null, null]);
   });
 });
 
@@ -102,6 +113,16 @@ describe("validateImportRows", () => {
       ["unknown_section"],
       ["invalid_dob"],
     ]);
+  });
+  it("reports bad optional values instead of dropping them", () => {
+    const codes = (extra: object) => validateImportRows([{ ...good, ...extra }], ctx)[0]!.errors.map((e) => [e.field, e.code]);
+    expect(codes({ gender: "femal" })).toEqual([["gender", "invalid_gender"]]);
+    expect(codes({ blood_group: "C+" })).toEqual([["blood_group", "invalid_blood_group"]]);
+    expect(codes({ roll_no: "12A" })).toEqual([["roll_no", "invalid_roll_no"]]);
+    expect(codes({ father_name: "" })).toEqual([["father_name", "missing_contact_name"]]);
+    expect(codes({ mother_email: "m@example.com" })).toEqual([["mother_name", "missing_contact_name"]]);
+    expect(codes({ emergency_contact_phone: "9876543210" })).toEqual([["emergency_contact_name", "missing_contact_name"]]);
+    expect(codes({ gender: "", blood_group: "", roll_no: "" })).toEqual([]);
   });
   it("flags only the second occurrence of an in-file duplicate", () => {
     const results = validateImportRows([good, { ...good, full_name: "Other Kid" }], ctx);

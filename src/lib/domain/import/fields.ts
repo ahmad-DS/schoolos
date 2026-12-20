@@ -41,5 +41,9 @@ export const ERROR_CODES = {
   invalid_dob: "Invalid date of birth",
   missing_name: "Missing student name",
   invalid_email: "Invalid email",
+  invalid_gender: "Invalid gender",
+  invalid_blood_group: "Invalid blood group",
+  invalid_roll_no: "Invalid roll number",
+  missing_contact_name: "Contact details without a name",
 } as const;
 export type ImportErrorCode = keyof typeof ERROR_CODES;

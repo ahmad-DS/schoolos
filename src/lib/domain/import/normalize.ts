@@ -75,6 +75,22 @@ export function normalizeGender(input: string): "male" | "female" | "other" | nu
   return null;
 }
 
+/** "b positive", "B +ve" and "B+" → "B+". */
+export function normalizeBloodGroup(input: string): string | null {
+  const s = input
+    .toUpperCase()
+    .replace(/\s/g, "")
+    .replace(/(POSITIVE|POS|\+VE)$/, "+")
+    .replace(/(NEGATIVE|NEG|-VE)$/, "-");
+  return /^(A|B|AB|O)[+-]$/.test(s) ? s : null;
+}
+
+/** Whole number from 1 to 999. */
+export function normalizeRollNo(input: string): number | null {
+  const s = input.trim();
+  return /^\d{1,3}$/.test(s) && Number(s) > 0 ? Number(s) : null;
+}
+
 export function isValidEmail(input: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(input.trim());
 }

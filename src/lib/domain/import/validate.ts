@@ -1,10 +1,12 @@
 import { ERROR_CODES, type ImportErrorCode, type ImportField, type ImportRow } from "./fields";
 import {
   isValidEmail,
+  normalizeBloodGroup,
   normalizeClass,
   normalizeDob,
   normalizeGender,
   normalizeIndianMobile,
+  normalizeRollNo,
   normalizeSection,
   splitName,
 } from "./normalize";
@@ -59,7 +61,6 @@ export type ImportSummary = {
 };
 
 const key = (s: string) => s.trim().toUpperCase();
-const BLOOD = /^(A|B|AB|O)[+-]$/i;
 
 /** Validate every row. Pure and deterministic, so it runs identically on review and on import. */
 export function validateImportRows(rows: readonly ImportRow[], ctx: ValidationContext): RowResult[] {
@@ -114,29 +115,37 @@ function validateRow(row: ImportRow, rowNumber: number, ctx: ValidationContext, 
     if (!dob) err("date_of_birth", "invalid_dob", `"${row.date_of_birth}"`);
   }
 
+  // Optional values: a bad one is an error, never dropped silently (ADR-0012).
+  const optional = <T>(field: ImportField, code: ImportErrorCode, normalize: (raw: string) => T | null): T | null => {
+    const raw = row[field]?.trim();
+    if (!raw) return null;
+    const value = normalize(raw);
+    if (value === null) err(field, code, `"${raw}"`);
+    return value;
+  };
+  const gender = optional("gender", "invalid_gender", normalizeGender);
+  const bloodGroup = optional("blood_group", "invalid_blood_group", normalizeBloodGroup);
+  const rollNo = optional("roll_no", "invalid_roll_no", normalizeRollNo);
+
   // Phones and emails
-  const phoneOf = (field: ImportField) => {
-    const raw = row[field]?.trim();
-    if (!raw) return null;
-    const p = normalizeIndianMobile(raw);
-    if (!p) err(field, "invalid_phone", `"${raw}"`);
-    return p;
-  };
-  const emailOf = (field: ImportField) => {
-    const raw = row[field]?.trim();
-    if (!raw) return null;
-    if (!isValidEmail(raw)) {
-      err(field, "invalid_email", `"${raw}"`);
-      return null;
-    }
-    return raw.toLowerCase();
-  };
+  const phoneOf = (field: ImportField) => optional(field, "invalid_phone", normalizeIndianMobile);
+  const emailOf = (field: ImportField) => optional(field, "invalid_email", (raw) => (isValidEmail(raw) ? raw.toLowerCase() : null));
   const fatherPhone = phoneOf("father_phone");
   const motherPhone = phoneOf("mother_phone");
   const guardianPhone = phoneOf("guardian_phone");
   const emergencyPhone = phoneOf("emergency_contact_phone");
   const fatherEmail = emailOf("father_email");
   const motherEmail = emailOf("mother_email");
+
+  // Contact details need someone to belong to.
+  const needsName = (name: ImportField, ...details: ImportField[]) => {
+    const given = details.filter((f) => row[f]?.trim());
+    if (given.length && !row[name]?.trim()) err(name, "missing_contact_name", given.map((f) => `"${row[f]!.trim()}"`).join(", "));
+  };
+  needsName("father_name", "father_phone", "father_email");
+  needsName("mother_name", "mother_phone", "mother_email");
+  needsName("guardian_name", "guardian_phone");
+  needsName("emergency_contact_name", "emergency_contact_phone");
 
   if (errors.length > 0 || !sectionId) return { rowNumber, errors, student: null };
 
@@ -146,10 +155,6 @@ function validateRow(row: ImportRow, rowNumber: number, ctx: ValidationContext, 
   if (row.guardian_name?.trim()) parents.push({ full_name: row.guardian_name.trim(), phone: guardianPhone, email: null, relation: "guardian", is_primary: false });
   if (parents[0]) parents[0].is_primary = true;
 
-  const roll = row.roll_no?.trim() ? Number.parseInt(row.roll_no, 10) : NaN;
-  const blood = row.blood_group?.trim().toUpperCase().replace(/\s/g, "") ?? "";
-  const emergencyName = row.emergency_contact_name?.trim() || null;
-
   return {
     rowNumber,
     errors,
@@ -157,15 +162,15 @@ function validateRow(row: ImportRow, rowNumber: number, ctx: ValidationContext, 
       admission_no: admission,
       first_name: first,
       last_name: last,
-      gender: row.gender ? normalizeGender(row.gender) : null,
+      gender: gender,
       date_of_birth: dob,
       section_id: sectionId,
-      roll_no: Number.isFinite(roll) && roll > 0 && roll < 1000 ? roll : null,
+      roll_no: rollNo,
       address: row.address?.trim() || null,
       city: row.city?.trim() || null,
-      blood_group: BLOOD.test(blood) ? blood : null,
-      emergency_contact_name: emergencyName,
-      emergency_contact_phone: emergencyName ? emergencyPhone : null,
+      blood_group: bloodGroup,
+      emergency_contact_name: row.emergency_contact_name?.trim() || null,
+      emergency_contact_phone: emergencyPhone,
       emergency_contact_relation: null,
       parents,
     },
