@@ -1,7 +1,10 @@
 import { UserRound } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { z } from "zod";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PagePagination } from "@/components/ui/page-pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -17,14 +20,19 @@ export const metadata: Metadata = { title: "Staff" };
 export default async function StaffPage(props: PageProps<"/staff">) {
   const session = await requireRole(...rolesFor("staff:view"));
   const sp = await props.searchParams;
-  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
-  const [{ staff, total }, sections] = await Promise.all([listStaff(session, page), getSectionsToday(session)]);
+  const id = z.uuid().safeParse(sp.id).data;
+  const page = id ? 1 : Math.max(1, Math.floor(Number(sp.page)) || 1);
+  const [{ staff, total }, sections] = await Promise.all([listStaff(session, page, id), getSectionsToday(session)]);
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Staff" description={`${total} teachers and office staff.`} />
+      <PageHeader
+        title="Staff"
+        description={id ? "Search result." : `${total} teachers and office staff.`}
+        actions={id ? <Button asChild variant="outline"><Link href="/staff">Show all staff</Link></Button> : null}
+      />
       {staff.length === 0 ? (
-        <EmptyState icon={UserRound} title="No staff yet" description="Teachers and office staff appear here." />
+        <EmptyState icon={UserRound} title={id ? "Staff member not found" : "No staff yet"} description={id ? "They may have been removed from the school." : "Teachers and office staff appear here."} />
       ) : (
         <ul className="divide-y rounded-lg border bg-card">
           {staff.map((s) => {

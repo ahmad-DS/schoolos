@@ -18,14 +18,15 @@ export async function listActivity(session: Session, page: number) {
   return { entries: data ?? [], total: count ?? 0 };
 }
 
-export async function listStaff(session: Session, page: number) {
+/** One page of staff, or just the member with `id` (a search result). */
+export async function listStaff(session: Session, page: number, id?: string) {
   const supabase = await createServerSupabase();
-  const { data, count, error } = await supabase
+  let q = supabase
     .from("staff")
     .select("id, full_name, employee_code, designation, staff_type, status, phone, email", { count: "exact" })
-    .eq("school_id", session.schoolId)
-    .order("full_name")
-    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+    .eq("school_id", session.schoolId);
+  if (id) q = q.eq("id", id);
+  const { data, count, error } = await q.order("full_name").range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (error && error.code !== "PGRST103") throw new Error(`Couldn't load staff: ${error.message}`);
   return { staff: data ?? [], total: count ?? 0 };
 }

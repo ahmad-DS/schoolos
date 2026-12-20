@@ -70,8 +70,7 @@ function wrap<S extends z.ZodType, T, C>(
     } catch (error) {
       unstable_rethrow(error);
       console.error(`[action] ${label}: unexpected error`, error);
-      const detail = error instanceof Error && error.message ? ` (${error.message.slice(0, 120)})` : "";
-      return { ok: false, error: `Couldn't ${label} because of an unexpected server error${detail}. Please try again.` };
+      return { ok: false, error: `Couldn't ${label} because of an unexpected server error. Please try again.` };
     }
   };
 }
