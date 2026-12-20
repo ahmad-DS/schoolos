@@ -43,7 +43,7 @@ Supabase ── Postgres 17 (RLS, security-invoker read functions) ── Auth �
 |---|---|
 | Tenancy and identity | `schools`, `users`, `school_memberships` |
 | Academic | `academic_sessions`, `classes`, `sections`, `staff`, `staff_section_assignments` |
-| Students | `students`, `parents`, `student_parents`, `student_documents`, `student_imports`, `student_import_errors` |
+| Students | `students`, `parents`, `student_parents`, `student_documents`, `student_notes` (staff only), `student_imports`, `student_import_errors` |
 | Attendance | `attendance` (`UNIQUE(section_id, date)`), `attendance_records` (client UUID PK; `present/absent/late/leave`) |
 | Communication | `message_templates`, `messages` (`direction` outbound/inbound, `replied_at`), `message_recipients` **(A)** |
 | Work and telemetry | `tasks` **(A)**, `notifications`, `activity_logs`, `analytics_events`, `feedback` |

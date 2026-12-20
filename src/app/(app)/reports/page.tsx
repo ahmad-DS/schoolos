@@ -4,13 +4,11 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { getSectionsToday } from "@/features/dashboard/queries";
-import { getAttendanceReport, reportRange } from "@/features/reports/queries";
+import { getAttendanceReport, listReportSections, reportRange } from "@/features/reports/queries";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireRole } from "@/lib/auth";
 import { summariseBySection } from "@/lib/domain/report";
-import { sectionLabel } from "@/lib/domain/sections";
 import { rolesFor } from "@/lib/rbac/permissions";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -19,11 +17,11 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
   const session = await requireRole(...rolesFor("reports:view"));
   const sp = await props.searchParams;
   const { from, to } = reportRange(session, sp.from, sp.to);
-  const [records, sections] = await Promise.all([getAttendanceReport(from, to), getSectionsToday(session)]);
+  const [records, sections] = await Promise.all([getAttendanceReport(from, to), listReportSections(session)]);
   const totals = summariseBySection(records);
   const rows = sections.flatMap((s) => {
-    const t = totals.get(s.section_id);
-    return t ? [{ id: s.section_id, label: sectionLabel(s.class_name, s.grade_level, s.section_name), ...t }] : [];
+    const t = totals.get(s.id);
+    return t ? [{ ...s, ...t }] : [];
   });
 
   return (

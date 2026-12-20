@@ -107,18 +107,15 @@ export async function listStudents(session: Session, filters: DirectoryFilters) 
   };
 }
 
-/** Class and section options for filters, limited to the user's scope. */
+/** Class and section options for filters: the current academic year, limited to the user's scope. */
 export async function getClassOptions(session: Session) {
   const supabase = await createServerSupabase();
   const scope = await getScope(session);
-  const { data, error } = await supabase
-    .from("sections")
-    .select("id, name, classes!inner(id, name, grade_level, display_order)")
-    .eq("school_id", session.schoolId);
+  const { data, error } = await supabase.rpc("section_overview", { p_date: todayInTimeZone(session.school.timezone) });
   if (error) throw new Error(`Couldn't load classes: ${error.message}`);
   const sections = (data ?? [])
-    .filter((s) => !scope.sectionIds || scope.sectionIds.includes(s.id))
-    .map((s) => ({ id: s.id, name: s.name, classId: s.classes.id, className: s.classes.name, grade: s.classes.grade_level, order: s.classes.display_order }))
+    .filter((s) => !scope.sectionIds || scope.sectionIds.includes(s.section_id))
+    .map((s) => ({ id: s.section_id, name: s.section_name, classId: s.class_id, className: s.class_name, grade: s.grade_level, order: s.class_order }))
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
   const classes = [...new Map(sections.map((s) => [s.classId, { id: s.classId, name: s.className, grade: s.grade }])).values()];
   return { classes, sections };
@@ -137,7 +134,7 @@ export async function getStudentProfile(session: Session, id: string) {
   const { data: student, error } = await supabase
     .from("students")
     .select(
-      "id, school_id, admission_no, first_name, last_name, gender, date_of_birth, section_id, roll_no, status, admission_date, photo_path, blood_group, address, city, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, notes, created_at, updated_at, sections(id, name, room, class_teacher_id, classes(id, name, grade_level))",
+      "id, school_id, admission_no, first_name, last_name, gender, date_of_birth, section_id, roll_no, status, admission_date, photo_path, blood_group, address, city, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, created_at, updated_at, sections(id, name, room, class_teacher_id, classes(id, name, grade_level)), student_notes(body)",
     )
     .eq("school_id", session.schoolId)
     .eq("id", id)
@@ -152,9 +149,10 @@ export async function getStudentProfile(session: Session, id: string) {
     supabase.rpc("student_metrics", { p_today: today }).eq("student_id", id).maybeSingle(),
     supabase
       .from("attendance_records")
-      .select("status, remarks, attendance!inner(date)")
+      .select("status, remarks, attendance!inner(date, status)")
       .eq("school_id", session.schoolId)
       .eq("student_id", id)
+      .eq("attendance.status", "submitted")
       .gte("attendance.date", addDays(today, -89))
       .lte("attendance.date", today),
     supabase
@@ -247,6 +245,7 @@ export async function getStudentProfile(session: Session, id: string) {
 
   return {
     today,
+    timeZone: session.school.timezone,
     student,
     photoUrl,
     classTeacher: teacherRes.data,

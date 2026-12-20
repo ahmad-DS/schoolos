@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Session } from "@/lib/auth";
 import { addDays, todayInTimeZone } from "@/lib/domain/dates";
+import { sectionLabel } from "@/lib/domain/sections";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const PAGE = 1000;
@@ -28,6 +29,28 @@ export async function getAttendanceReport(from: string, to: string) {
     rows.push(...data);
     if (data.length < PAGE) return rows;
   }
+}
+
+/** Every section with its label, oldest years included: a report can cover past years. */
+export async function listReportSections(session: Session): Promise<{ id: string; label: string }[]> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("sections")
+    .select("id, name, classes!inner(name, grade_level, display_order, academic_sessions!inner(name, starts_on, is_current))")
+    .eq("school_id", session.schoolId);
+  if (error) throw new Error(`Couldn't load sections: ${error.message}`);
+  return data
+    .sort(
+      (a, b) =>
+        b.classes.academic_sessions.starts_on.localeCompare(a.classes.academic_sessions.starts_on) ||
+        a.classes.display_order - b.classes.display_order ||
+        a.name.localeCompare(b.name),
+    )
+    .map((s) => {
+      const year = s.classes.academic_sessions;
+      const label = sectionLabel(s.classes.name, s.classes.grade_level, s.name);
+      return { id: s.id, label: year.is_current ? label : `${label} (${year.name})` };
+    });
 }
 
 export async function getStudentExport(session: Session) {

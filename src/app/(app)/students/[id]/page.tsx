@@ -59,7 +59,7 @@ export default async function StudentProfilePage(props: PageProps<"/students/[id
     emergency_contact_name: s.emergency_contact_name,
     emergency_contact_phone: s.emergency_contact_phone,
     emergency_contact_relation: s.emergency_contact_relation,
-    notes: s.notes,
+    notes: s.student_notes?.body ?? null,
   };
   const classText = sectionLabel(section?.classes?.name, section?.classes?.grade_level, section?.name);
 
@@ -95,6 +95,7 @@ export default async function StudentProfilePage(props: PageProps<"/students/[id
         <PersonalDetails
           student={editable}
           canEdit={canManage}
+          showNotes={can(session.role, "students:notes")}
           readOnly={[
             { label: "Admission No.", value: s.admission_no },
             { label: "Class", value: classText },

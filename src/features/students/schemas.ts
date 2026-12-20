@@ -62,7 +62,8 @@ export const studentUpdateSchema = z.object({
   id: z.uuid("Invalid student."),
   first_name: z.string().trim().min(1, "First name is required.").max(80),
   last_name: z.string().trim().max(80),
-  gender: z.enum(["male", "female", "other"]).nullable(),
+  // The "Not set" option submits "".
+  gender: z.enum(["male", "female", "other"]).nullable().or(z.literal("").transform(() => null)),
   date_of_birth: z
     .string()
     .trim()

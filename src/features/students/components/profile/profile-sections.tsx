@@ -14,7 +14,7 @@ import {
   RISK_LABELS,
   type RiskLevel,
 } from "@/lib/domain/attendance";
-import { addDays, dateRange, formatDate, isSunday } from "@/lib/domain/dates";
+import { addDays, dateRange, formatDate, formatInstant, isSunday } from "@/lib/domain/dates";
 import { DOCUMENT_LABELS, profileCompleteness, type ProfileFlags } from "@/lib/domain/profile-completeness";
 import { cn } from "@/lib/utils";
 
@@ -146,7 +146,7 @@ export function OverviewTab({ profile, editable, canManage, canMessage }: { prof
       </Card>
 
       <Card title="Latest communication" action={<Link href={`/students/${profile.student.id}?tab=communication`} className="text-xs text-primary hover:underline">View all</Link>}>
-        {latest ? <MessageItem m={latest} /> : <p className="text-sm text-muted-foreground">No messages about this student yet.</p>}
+        {latest ? <MessageItem m={latest} timeZone={profile.timeZone} /> : <p className="text-sm text-muted-foreground">No messages about this student yet.</p>}
       </Card>
 
       <Card title="Documents" action={<Link href={`/students/${profile.student.id}?tab=documents`} className="text-xs text-primary hover:underline">Manage</Link>}>
@@ -322,7 +322,7 @@ export function AttendanceTab({ profile }: { profile: StudentProfile }) {
 // ---------------------------------------------------------------------------
 const CHANNEL: Record<string, string> = { sms: "SMS", whatsapp: "WhatsApp", email: "Email", in_app: "App" };
 
-function MessageItem({ m }: { m: StudentProfile["communication"][number] }) {
+function MessageItem({ m, timeZone }: { m: StudentProfile["communication"][number]; timeZone: string }) {
   const inbound = m.direction === "inbound";
   return (
     <div className="flex gap-3">
@@ -333,7 +333,7 @@ function MessageItem({ m }: { m: StudentProfile["communication"][number] }) {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{inbound ? "From parent" : (m.subject ?? "Message")}</span>
           <span className="text-xs text-muted-foreground">
-            {CHANNEL[m.channel] ?? m.channel} · {m.at ? formatDate(m.at) : "Draft"}
+            {CHANNEL[m.channel] ?? m.channel} · {m.at ? formatInstant(m.at, timeZone) : "Draft"}
           </span>
           {inbound ? (
             m.replied_at ? <StatusBadge tone="success">Replied</StatusBadge> : <StatusBadge tone="warning">Awaiting reply</StatusBadge>
@@ -359,7 +359,7 @@ export function CommunicationTab({ profile }: { profile: StudentProfile }) {
         <ol className="space-y-4">
           {profile.communication.map((m) => (
             <li key={`${m.direction}-${m.id}`}>
-              <MessageItem m={m} />
+              <MessageItem m={m} timeZone={profile.timeZone} />
             </li>
           ))}
         </ol>
@@ -383,7 +383,7 @@ export function DocumentsTab({ profile, canManage }: { profile: StudentProfile; 
               </p>
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                 <Clock className="size-3" aria-hidden />
-                {d.status === "missing" ? "Not received" : d.verified_at ? `Verified ${formatDate(d.verified_at)}` : d.updated_at ? `Received ${formatDate(d.updated_at)}` : "Received"}
+                {d.status === "missing" ? "Not received" : d.verified_at ? `Verified ${formatInstant(d.verified_at, profile.timeZone)}` : d.updated_at ? `Received ${formatInstant(d.updated_at, profile.timeZone)}` : "Received"}
               </p>
             </div>
             <DocumentActions studentId={profile.student.id} type={d.type} label={DOCUMENT_LABELS[d.type]} hasFile={!!d.file_path} canManage={canManage} />
@@ -421,7 +421,7 @@ export function ActivityTab({ profile }: { profile: StudentProfile }) {
                 {meta.fields?.length ? <span className="text-muted-foreground">: {meta.fields.join(", ").replaceAll("_", " ")}</span> : null}
                 {meta.document_type ? <span className="text-muted-foreground">: {DOCUMENT_LABELS[meta.document_type]}</span> : null}
                 <span className="block text-xs text-muted-foreground">
-                  {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(a.created_at))}
+                  {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: profile.timeZone }).format(new Date(a.created_at))}
                 </span>
               </li>
             );

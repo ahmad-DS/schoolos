@@ -20,6 +20,7 @@ Policies need the caller's school, role, assigned sections and linked children. 
   - principal and admin: their whole school
   - teacher: school-wide reference data, plus students and attendance only for their sections
   - parent: their linked children and those children's records, plus their own notifications
+- RLS limits rows, not columns. Anything a parent must not see about their child goes in its own table, as office notes do in `student_notes`.
 - `activity_logs` is append-only. Users can insert rows for themselves, and only school admins can read.
 - The service role bypasses RLS and is confined to `lib/supabase/admin.ts`, the seed and scripts.
 

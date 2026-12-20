@@ -1,7 +1,6 @@
 import Papa from "papaparse";
 
-import { getSectionsToday } from "@/features/dashboard/queries";
-import { getAttendanceReport, getStudentExport, reportRange } from "@/features/reports/queries";
+import { getAttendanceReport, getStudentExport, listReportSections, reportRange } from "@/features/reports/queries";
 import { requireRole } from "@/lib/auth";
 import { safeCell } from "@/lib/csv";
 import { attendanceRate } from "@/lib/domain/attendance";
@@ -29,8 +28,8 @@ export async function GET(request: Request) {
     }));
   } else {
     const { from, to } = reportRange(session, params.get("from"), params.get("to"));
-    const [records, sections] = await Promise.all([getAttendanceReport(from, to), getSectionsToday(session)]);
-    const labels = new Map(sections.map((s) => [s.section_id, sectionLabel(s.class_name, s.grade_level, s.section_name)]));
+    const [records, sections] = await Promise.all([getAttendanceReport(from, to), listReportSections(session)]);
+    const labels = new Map(sections.map((s) => [s.id, s.label]));
     name = `attendance-${from}-to-${to}.csv`;
     rows = records.map((r) => ({
       "Admission No": r.admission_no,

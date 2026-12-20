@@ -141,7 +141,7 @@ export function StudentForm({
         {field("emergency_contact_name", "Emergency contact name", <Input {...reg("emergency_contact_name")} />)}
         {field("emergency_contact_phone", "Emergency contact phone", <Input inputMode="tel" placeholder="98765 43210" {...reg("emergency_contact_phone")} />)}
         {field("emergency_contact_relation", "Relation", <Input placeholder="Uncle, neighbour…" {...reg("emergency_contact_relation")} />)}
-        {field("notes", "Notes", <textarea rows={3} className={cn(fieldBox, "h-auto py-2")} {...reg("notes")} />, true)}
+        {field("notes", "Notes (staff only)", <textarea rows={3} className={cn(fieldBox, "h-auto py-2")} {...reg("notes")} />, true)}
       </div>
       <div className="flex justify-end gap-2">
         {onCancel ? (

@@ -22,10 +22,15 @@ export function isSunday(date: string): boolean {
   return new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
 }
 
-/** "10 Nov 2026" */
-export function formatDate(date: string | Date): string {
-  const d = typeof date === "string" ? new Date(date.length === 10 ? `${date}T00:00:00Z` : date) : date;
+/** Calendar date → "10 Nov 2026". For a timestamp use formatInstant(): its day depends on the time zone. */
+export function formatDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+}
+
+/** Timestamp → its day in a time zone, "10 Nov 2026". */
+export function formatInstant(instant: string, timeZone: string): string {
+  return formatDate(todayInTimeZone(timeZone, new Date(instant)));
 }
 
 /** "Tuesday, 10 November 2026" */

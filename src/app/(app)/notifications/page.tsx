@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { markAllRead } from "@/features/notifications/actions";
 import { listNotifications } from "@/features/notifications/queries";
 import { requireRole } from "@/lib/auth";
-import { formatDate, todayInTimeZone } from "@/lib/domain/dates";
+import { formatInstant } from "@/lib/domain/dates";
 import { rolesFor } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export default async function NotificationsPage() {
               <Link href={n.link?.startsWith("/") ? n.link : "/notifications"} className="block px-4 py-3 text-sm hover:bg-muted/50">
                 <p className={cn(!n.read_at && "font-semibold")}>{n.title}</p>
                 {n.body ? <p className="text-muted-foreground">{n.body}</p> : null}
-                <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(todayInTimeZone(session.school.timezone, new Date(n.created_at)))}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{formatInstant(n.created_at, session.school.timezone)}</p>
               </Link>
             </li>
           ))}

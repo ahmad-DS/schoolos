@@ -16,8 +16,8 @@ Schools arrive with spreadsheets of varying quality. Bad rows must never be impo
 3. **Validation is a pure domain function** (`validateImportRows`) that runs twice:
    - on **review**, with no writes, giving the summary, per-row errors, inline fixes and skips
    - again on **import**, with a fresh context of existing admission numbers and sections loaded from the database
-   The import refuses if any unskipped row still has errors.
-4. **Write in one transaction.** `public.import_students` (SECURITY INVOKER, with its own admin check) inserts students, parents and links, the `student_imports` run, the `student_import_errors` for every skipped row, and the activity entry. If anything fails, nothing is written.
+   The import refuses if any unskipped row still has errors. A bad optional value (gender, blood group, roll number, contact details without a name) is an error too, never dropped.
+4. **Write in one transaction.** `public.import_students` (SECURITY INVOKER, with its own admin check) inserts students, parents and links, the `student_imports` run, the `student_import_errors` for every skipped row, and the activity entry. If anything fails, nothing is written. A parent with the same name and phone (or name and email, without a phone) is reused, so siblings share one parent.
 5. **Error report.** The client exports errors as a CSV, neutralising formula injection (`=`, `+`, `-`, `@`).
 
 ## Consequences

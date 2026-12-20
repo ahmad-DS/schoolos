@@ -15,7 +15,7 @@ import { listStudents } from "@/features/students/queries";
 import { Input } from "@/components/ui/input";
 import { getMessageStudent, listMessages, type MessageFilter } from "@/features/communication/queries";
 import { requireRole } from "@/lib/auth";
-import { formatDate } from "@/lib/domain/dates";
+import { formatInstant } from "@/lib/domain/dates";
 import { sectionLabel } from "@/lib/domain/sections";
 import { can, rolesFor } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
@@ -70,6 +70,8 @@ export default async function CommunicationPage(props: PageProps<"/communication
             const inbound = m.direction === "inbound";
             const student = m.students;
             const sender = m.sender?.full_name;
+            // RLS hides students outside a teacher's sections, and the database refuses those replies.
+            const canReply = !isParent && inbound && !m.replied_at && (!!student || can(session.role, "classes:manage"));
             return (
               <li key={m.id} className="flex gap-3 px-4 py-3">
                 <span className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full", inbound ? "bg-warning-soft text-warning" : "bg-accent text-accent-foreground")}>
@@ -84,7 +86,7 @@ export default async function CommunicationPage(props: PageProps<"/communication
                       </Link>
                     ) : null}
                     <span className="text-xs text-muted-foreground">
-                      {CHANNEL[m.channel] ?? m.channel} · {m.sent_at ? formatDate(m.sent_at) : "Draft"}
+                      {CHANNEL[m.channel] ?? m.channel} · {m.sent_at ? formatInstant(m.sent_at, session.school.timezone) : "Draft"}
                     </span>
                     {inbound ? (
                       m.replied_at ? <StatusBadge tone="success">Replied</StatusBadge> : <StatusBadge tone="warning">Awaiting reply</StatusBadge>
@@ -93,7 +95,7 @@ export default async function CommunicationPage(props: PageProps<"/communication
                     )}
                   </div>
                   <p className="mt-1 text-muted-foreground">{m.body}</p>
-                  {!isParent && inbound && !m.replied_at ? (
+                  {canReply ? (
                     <details className="mt-2">
                       <summary className="cursor-pointer text-primary">Reply</summary>
                       <ActionForm action={replyToMessage} values={{ messageId: m.id }} success="Reply sent" submit="Send reply" className="mt-2 flex gap-2">

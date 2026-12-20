@@ -460,7 +460,6 @@ async function main() {
     emergency_contact_name: null,
     emergency_contact_phone: null,
     emergency_contact_relation: null,
-    notes: "Demo scenario 5: attendance risk, incomplete documents, missing emergency contact.",
   });
   const ananya = addStudent(sectionByLabel.get("3B")!, kumarFamily, {
     first_name: "Ananya",
@@ -504,7 +503,6 @@ async function main() {
       gender: src.gender,
       date_of_birth: src.date_of_birth,
       photo_path: null,
-      notes: null,
     });
   });
 
@@ -519,6 +517,9 @@ async function main() {
   await insert("parents", parents);
   await insert("students", students);
   await insert("student_parents", links);
+  await insert("student_notes", [
+    { school_id: DEMO_SCHOOL_ID, student_id: rahul.id, body: "Demo scenario 5: attendance risk, incomplete documents, missing emergency contact.", created_by: principalUserId },
+  ]);
   console.log(`  people: ${students.length} students, ${parents.length} parents, ${staffRows.length} staff`);
 
   // Documents ----------------------------------------------------------------

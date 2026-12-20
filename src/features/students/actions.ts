@@ -23,7 +23,7 @@ const DOC_TYPES = Object.keys(DOCUMENT_LABELS) as [DocumentType, ...DocumentType
 async function loadStudent(supabase: ServerSupabase, session: Session, id: string) {
   const { data, error } = await supabase
     .from("students")
-    .select("id, section_id, photo_path, first_name, last_name, gender, date_of_birth, roll_no, blood_group, address, city, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, notes, sections(classes(grade_level))")
+    .select("id, section_id, photo_path, first_name, last_name, gender, date_of_birth, roll_no, blood_group, address, city, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, student_notes(body), sections(classes(grade_level))")
     .eq("school_id", session.schoolId)
     .eq("id", id)
     .maybeSingle();
@@ -34,6 +34,20 @@ async function loadStudent(supabase: ServerSupabase, session: Session, id: strin
   return { found: true as const, student: data };
 }
 
+/** Staff-only notes live outside `students`, which parents can read. Null deletes them. */
+function saveNotes(supabase: ServerSupabase, session: Session, studentId: string, body: string | null) {
+  const table = supabase.from("student_notes");
+  return body === null
+    ? table.delete().eq("school_id", session.schoolId).eq("student_id", studentId)
+    : table.upsert({ school_id: session.schoolId, student_id: studentId, body, created_by: session.user.id }, { onConflict: "school_id,student_id" });
+}
+
+/** Storage errors are technical: log them and show a plain message. */
+function storageFailure(action: string, error: { message: string } | null) {
+  console.error(`[storage] failed to ${action}`, error?.message ?? "no file");
+  return fail(`Couldn't ${action}. Please try again.`);
+}
+
 // ---------------------------------------------------------------------------
 // Edit details
 // ---------------------------------------------------------------------------
@@ -41,17 +55,27 @@ export const updateStudent = createAction({
   label: "update the student",
   roles: MANAGE,
   schema: studentUpdateSchema,
-  handler: async ({ id, ...changes }, { supabase, session }) => {
+  handler: async ({ id, notes, ...details }, { supabase, session }) => {
     const loaded = await loadStudent(supabase, session, id);
     if (!loaded.found) return fail(loaded.error);
     const before = loaded.student as Record<string, unknown>;
-    const changed = Object.keys(changes).filter((k) => (before[k] ?? null) !== ((changes as Record<string, unknown>)[k] ?? null));
-    if (changed.length === 0) return ok({ changed: [] as string[] });
+    const changed = Object.keys(details).filter((k) => (before[k] ?? null) !== ((details as Record<string, unknown>)[k] ?? null));
+    const notesChanged = notes !== undefined && notes !== (loaded.student.student_notes?.body ?? null);
+    if (changed.length === 0 && !notesChanged) return ok({ changed: [] as string[] });
 
-    const { error } = await supabase.from("students").update(changes).eq("school_id", session.schoolId).eq("id", id);
-    if (error) return fail(dbErrorMessage(error, "update the student"));
-    await logActivity(supabase, session, { action: "student.updated", entityType: "student", entityId: id, metadata: { fields: changed } });
-    return ok({ changed });
+    // Two tables, so two writes, each logged once it succeeds: if the second fails, saving again completes it.
+    const log = (fields: string[]) => logActivity(supabase, session, { action: "student.updated", entityType: "student", entityId: id, metadata: { fields } });
+    if (changed.length > 0) {
+      const { error } = await supabase.from("students").update(details).eq("school_id", session.schoolId).eq("id", id);
+      if (error) return fail(dbErrorMessage(error, "update the student"));
+      await log(changed);
+    }
+    if (notesChanged) {
+      const { error } = await saveNotes(supabase, session, id, notes);
+      if (error) return fail(dbErrorMessage(error, "save the notes"));
+      await log(["notes"]);
+    }
+    return ok({ changed: notesChanged ? [...changed, "notes"] : changed });
   },
 });
 
@@ -81,7 +105,7 @@ export const uploadStudentPhoto = createAction({
     if (!loaded.found) return fail(loaded.error);
     const path = `${session.schoolId}/students/${id.data}/photo/${crypto.randomUUID()}.${EXTENSION_FOR[checked.type]}`;
     const up = await supabase.storage.from(BUCKET).upload(path, checked.bytes, { contentType: MIME_FOR[checked.type], upsert: false });
-    if (up.error) return fail(`Couldn't upload the photo: ${up.error.message}`);
+    if (up.error) return storageFailure("upload the photo", up.error);
 
     const { error } = await supabase.from("students").update({ photo_path: path }).eq("school_id", session.schoolId).eq("id", id.data);
     if (error) {
@@ -142,7 +166,7 @@ export const uploadStudentDocument = createAction({
 
     const path = `${session.schoolId}/students/${id.data}/documents/${type.data}-${crypto.randomUUID()}.${EXTENSION_FOR[checked.type]}`;
     const up = await supabase.storage.from(BUCKET).upload(path, checked.bytes, { contentType: MIME_FOR[checked.type], upsert: false });
-    if (up.error) return fail(`Couldn't upload the document: ${up.error.message}`);
+    if (up.error) return storageFailure("upload the document", up.error);
 
     const row = { status: "submitted" as const, file_path: path, verified_by: null, verified_at: null };
     const { error } = existing
@@ -212,7 +236,7 @@ export const getDocumentLink = createAction({
       .maybeSingle();
     if (!data?.file_path) return fail(`No ${DOCUMENT_LABELS[documentType].toLowerCase()} has been uploaded yet.`);
     const { data: signed, error } = await supabase.storage.from(BUCKET).createSignedUrl(data.file_path, 120);
-    if (error || !signed) return fail(`Couldn't open the document: ${error?.message ?? "the file is missing from storage"}.`);
+    if (error || !signed) return storageFailure("open the document", error);
     return ok({ url: signed.signedUrl });
   },
 });

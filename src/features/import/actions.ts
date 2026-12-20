@@ -33,15 +33,17 @@ async function buildContext(supabase: ServerSupabase, session: Session): Promise
     for (const s of data ?? []) existing.add(s.admission_no.trim().toUpperCase());
     if (!data || data.length < 1000) break;
   }
-  const { data: sections, error } = await supabase.from("sections").select("id, name, classes!inner(name)").eq("school_id", session.schoolId);
+  const today = todayInTimeZone(session.school.timezone);
+  // section_overview() covers the current academic year only, so "6A" is unambiguous.
+  const { data: sections, error } = await supabase.rpc("section_overview", { p_date: today });
   if (error) throw new Error(`Couldn't read classes and sections: ${error.message}`);
   const map = new Map<string, Map<string, string>>();
   for (const s of sections ?? []) {
-    const byName = map.get(s.classes.name) ?? new Map<string, string>();
-    byName.set(s.name.toUpperCase(), s.id);
-    map.set(s.classes.name, byName);
+    const byName = map.get(s.class_name) ?? new Map<string, string>();
+    byName.set(s.section_name.toUpperCase(), s.section_id);
+    map.set(s.class_name, byName);
   }
-  return { today: todayInTimeZone(session.school.timezone), existingAdmissionNos: existing, sections: map };
+  return { today, existingAdmissionNos: existing, sections: map };
 }
 
 /** Step 1: parse the uploaded file on the server and suggest a column mapping. */

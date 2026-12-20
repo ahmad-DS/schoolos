@@ -169,6 +169,58 @@ async function crossTenant() {
       assert.equal(await missing(), 4, "transfer certificate from Class 2");
     });
 
+    await check("Draft registers don't count in student metrics", async () => {
+      const marked = async () => (await asA.rpc("student_metrics", { p_today: "2026-11-02" }).eq("student_id", a.studentId).single()).data?.marked_days;
+      assert.equal(await marked(), 1);
+      await admin.from("attendance").update({ status: "draft" }).eq("id", a.attendanceId);
+      const asDraft = await marked();
+      await admin.from("attendance").update({ status: "submitted" }).eq("id", a.attendanceId);
+      assert.equal(asDraft, 0);
+    });
+    await check("Last year's sections are left out of today's views", async () => {
+      const [year, oldClass, oldSection] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+      for (const r of [
+        await admin.from("academic_sessions").insert({ id: year, school_id: a.schoolId, name: "2025-26", starts_on: "2025-04-01", ends_on: "2026-03-31" }),
+        await admin.from("classes").insert({ id: oldClass, school_id: a.schoolId, academic_session_id: year, name: "1", grade_level: 1 }),
+        await admin.from("sections").insert({ id: oldSection, school_id: a.schoolId, class_id: oldClass, name: "A" }),
+      ]) assert.equal(r.error, null, r.error?.message);
+      const overview = await asA.rpc("section_overview", { p_date: "2026-11-02" });
+      assert.deepEqual(overview.data?.map((r) => r.section_id), [a.sectionId]);
+      const summary = await asA.rpc("dashboard_summary", { p_date: "2026-11-02", p_streak_threshold: 3, p_low_rate: 80 });
+      assert.equal((summary.data as { sections_total: number }).sections_total, 1);
+      const search = await asA.rpc("global_search", { p_q: "class 1a", p_limit: 5 });
+      assert.deepEqual(search.data?.filter((r) => r.kind === "class").map((r) => r.id), [a.sectionId]);
+      await admin.from("academic_sessions").delete().eq("id", year);
+    });
+    await check("Import links siblings to one parent, but keeps parents who share a phone apart", async () => {
+      const phone = "+91 9876543210";
+      const row = (admission_no: string, parents: { full_name: string; phone: string | null; email: string | null; relation: string }[]) => ({
+        admission_no, first_name: admission_no, last_name: "", section_id: a.sectionId, parents: parents.map((p, i) => ({ ...p, is_primary: i === 0 })),
+      });
+      const father = { full_name: "Ravi Rao", phone, email: null, relation: "father" };
+      const rows = [
+        row("SIB-1", [father, { full_name: "Uma Rao", phone, email: null, relation: "mother" }]),
+        row("SIB-2", [{ ...father, full_name: " ravi  rao ", email: "ravi@example.com" }]),
+        row("SIB-3", [{ ...father, phone: "+91 9876500000" }]),
+      ];
+      const { error } = await asA.rpc("import_students", { p_file_name: "x.csv", p_file_type: "csv", p_total_rows: 3, p_rows: rows, p_errors: [] });
+      assert.equal(error, null, error?.message);
+      const { data } = await admin.from("parents").select("full_name, phone, email, student_parents(students(admission_no))").eq("school_id", a.schoolId);
+      const seen = data!.map((p) => [p.full_name, p.phone, p.email, p.student_parents.map((l) => l.students.admission_no).sort().join()].join("|")).sort();
+      assert.deepEqual(seen, [
+        "Ravi Rao|+91 9876500000||SIB-3",
+        `Ravi Rao|${phone}|ravi@example.com|SIB-1,SIB-2`,
+        `Uma Rao|${phone}||SIB-1`,
+      ]);
+      await admin.from("students").delete().eq("school_id", a.schoolId).like("admission_no", "SIB-%");
+    });
+    await check("A cannot read or write B's student notes", async () => {
+      await admin.from("student_notes").insert({ school_id: b.schoolId, student_id: b.studentId, body: "secret" });
+      assert.deepEqual((await asA.from("student_notes").select("id")).data, []);
+      const { error } = await asA.from("student_notes").insert({ school_id: b.schoolId, student_id: b.studentId, body: "x" });
+      assert.equal(error?.code, "42501");
+    });
+
     // Phase 2: read functions are SECURITY INVOKER, so RLS applies inside them.
     await check("A's student_directory() returns only A's students", async () => {
       const { data, error } = await asA.rpc("student_directory", { p_today: "2026-11-02" });
@@ -334,6 +386,18 @@ async function teacherDates() {
       assert.equal(read.data?.length, 0, "parent read another family's message");
       assert.equal(moved.error?.code, "42501", "update was allowed");
     });
+    await check("Staff notes: the teacher reads, only the office writes, the parent sees nothing", async () => {
+      const office = await signIn(t.email, password);
+      const note = (body: string) => ({ school_id: t.schoolId, student_id: t.studentId, body });
+      assert.equal((await office.from("student_notes").insert(note("Fee concession"))).error, null);
+      await office.from("student_notes").insert({ ...note("Other"), student_id: otherStudent });
+      assert.deepEqual((await teacher.from("student_notes").select("body")).data, [{ body: "Fee concession" }]);
+      assert.deepEqual((await parent.from("student_notes").select("body")).data, []);
+      for (const client of [teacher, parent]) {
+        assert.equal((await client.from("student_notes").insert(note("x"))).error?.code, "42501");
+        assert.deepEqual((await client.from("student_notes").update({ body: "x" }).eq("student_id", t.studentId).select("id")).data, []);
+      }
+    });
     await check("attendance_report() is limited by role", async () => {
       const report = async (client: Client) => (await client.rpc("attendance_report", { p_from: "2026-11-01", p_to: today })).data?.map((r) => r.student_id);
       assert.deepEqual(new Set(await report(parent)), new Set([t.studentId]));
@@ -414,9 +478,9 @@ async function roleScope() {
   });
   await check("Teacher cannot edit a student or run an import", async () => {
     const own = expectedTeacher![0]!.id;
-    await teacher.from("students").update({ notes: "teacher edit" }).eq("id", own);
-    const { data } = await admin.from("students").select("notes").eq("id", own).single();
-    assert.notEqual(data?.notes, "teacher edit");
+    await teacher.from("students").update({ city: "teacher edit" }).eq("id", own);
+    const { data } = await admin.from("students").select("city").eq("id", own).single();
+    assert.notEqual(data?.city, "teacher edit");
     const { error } = await teacher.rpc("import_students", { p_file_name: "x.csv", p_file_type: "csv", p_total_rows: 0, p_rows: [], p_errors: [] });
     assert.ok(error, "teacher import unexpectedly succeeded");
   });

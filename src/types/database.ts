@@ -637,6 +637,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"student_notes": {
+                  Row: {
+                    "body": string,"created_at": string,"created_by": string | null,"id": string,"school_id": string,"student_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"school_id": string,"student_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"school_id"?: string,"student_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_notes_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_notes_school_id_fkey"
+      columns: ["school_id"]
+isOneToOne: false
+      referencedRelation: "schools"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_notes_school_id_student_id_fkey"
+      columns: ["school_id","student_id"]
+isOneToOne: true
+      referencedRelation: "students"
+      referencedColumns: ["school_id","id"]
+    }
+                  ]
                 },"student_parents": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"is_primary": boolean,"parent_id": string,"relation": Database["public"]['Enums']["guardian_relation"],"school_id": string,"student_id": string,"updated_at": string
@@ -677,14 +709,14 @@ isOneToOne: false
                   ]
                 },"students": {
                   Row: {
-                    "address": string | null,"admission_date": string | null,"admission_no": string,"blood_group": string | null,"city": string | null,"created_at": string,"created_by": string | null,"date_of_birth": string | null,"emergency_contact_name": string | null,"emergency_contact_phone": string | null,"emergency_contact_relation": string | null,"first_name": string,"gender": Database["public"]['Enums']["gender"] | null,"id": string,"last_name": string,"notes": string | null,"photo_path": string | null,"roll_no": number | null,"school_id": string,"section_id": string | null,"status": Database["public"]['Enums']["student_status"],"updated_at": string
+                    "address": string | null,"admission_date": string | null,"admission_no": string,"blood_group": string | null,"city": string | null,"created_at": string,"created_by": string | null,"date_of_birth": string | null,"emergency_contact_name": string | null,"emergency_contact_phone": string | null,"emergency_contact_relation": string | null,"first_name": string,"gender": Database["public"]['Enums']["gender"] | null,"id": string,"last_name": string,"photo_path": string | null,"roll_no": number | null,"school_id": string,"section_id": string | null,"status": Database["public"]['Enums']["student_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"admission_date"?: string | null,"admission_no": string,"blood_group"?: string | null,"city"?: string | null,"created_at"?: string,"created_by"?: string | null,"date_of_birth"?: string | null,"emergency_contact_name"?: string | null,"emergency_contact_phone"?: string | null,"emergency_contact_relation"?: string | null,"first_name": string,"gender"?: Database["public"]['Enums']["gender"] | null,"id"?: string,"last_name"?: string,"notes"?: string | null,"photo_path"?: string | null,"roll_no"?: number | null,"school_id": string,"section_id"?: string | null,"status"?: Database["public"]['Enums']["student_status"],"updated_at"?: string
+                    "address"?: string | null,"admission_date"?: string | null,"admission_no": string,"blood_group"?: string | null,"city"?: string | null,"created_at"?: string,"created_by"?: string | null,"date_of_birth"?: string | null,"emergency_contact_name"?: string | null,"emergency_contact_phone"?: string | null,"emergency_contact_relation"?: string | null,"first_name": string,"gender"?: Database["public"]['Enums']["gender"] | null,"id"?: string,"last_name"?: string,"photo_path"?: string | null,"roll_no"?: number | null,"school_id": string,"section_id"?: string | null,"status"?: Database["public"]['Enums']["student_status"],"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string | null,"admission_date"?: string | null,"admission_no"?: string,"blood_group"?: string | null,"city"?: string | null,"created_at"?: string,"created_by"?: string | null,"date_of_birth"?: string | null,"emergency_contact_name"?: string | null,"emergency_contact_phone"?: string | null,"emergency_contact_relation"?: string | null,"first_name"?: string,"gender"?: Database["public"]['Enums']["gender"] | null,"id"?: string,"last_name"?: string,"notes"?: string | null,"photo_path"?: string | null,"roll_no"?: number | null,"school_id"?: string,"section_id"?: string | null,"status"?: Database["public"]['Enums']["student_status"],"updated_at"?: string
+                    "address"?: string | null,"admission_date"?: string | null,"admission_no"?: string,"blood_group"?: string | null,"city"?: string | null,"created_at"?: string,"created_by"?: string | null,"date_of_birth"?: string | null,"emergency_contact_name"?: string | null,"emergency_contact_phone"?: string | null,"emergency_contact_relation"?: string | null,"first_name"?: string,"gender"?: Database["public"]['Enums']["gender"] | null,"id"?: string,"last_name"?: string,"photo_path"?: string | null,"roll_no"?: number | null,"school_id"?: string,"section_id"?: string | null,"status"?: Database["public"]['Enums']["student_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {

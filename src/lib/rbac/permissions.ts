@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   "students:view": ["principal", "admin", "teacher", "parent"],
   "students:manage": ["principal", "admin"],
   "students:import": ["principal", "admin"],
+  "students:notes": ["principal", "admin", "teacher"],
   "students:activity": ["principal", "admin"],
   "attendance:view": ["principal", "admin", "teacher", "parent"],
   "attendance:mark": ["principal", "admin", "teacher"],

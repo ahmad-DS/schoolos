@@ -15,10 +15,13 @@ export function PersonalDetails({
   student,
   readOnly,
   canEdit,
+  showNotes,
 }: {
   student: EditableStudent;
   readOnly: Item[];
   canEdit: boolean;
+  /** Parents never see staff notes (RLS withholds them too). */
+  showNotes: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const items: Item[] = [
@@ -31,7 +34,7 @@ export function PersonalDetails({
     { label: "Address", value: student.address },
     { label: "City", value: student.city },
     ...readOnly,
-    { label: "Notes", value: student.notes },
+    ...(showNotes ? [{ label: "Notes (staff only)", value: student.notes }] : []),
   ];
 
   return (
